@@ -111,3 +111,23 @@ test('owner attendance decisions are exclusive and retry safe',async t=>{
  assert.equal(stored.rows[0].status,event.decision==='no_show'?'cancelled':'reserved');
  await assert.rejects(apiPool.query('SELECT * FROM attendance_events'),{code:'42501'});
 });
+
+test('checkout requires owner and check-in, and concurrent retries preserve history',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Checkout fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '20 minutes',now()+interval '40 minutes',5000) RETURNING id",[spot.id,B]);
+ const checkout=actor=>app.inject({method:'POST',url:'/v1/operator/bookings/'+b.id+'/checkout',headers:headers(actor)});
+ assert.equal((await checkout(A)).statusCode,409);
+ await pool.query("SELECT record_attendance($1,$2,'checked_in')",[b.id,A]);
+ assert.equal((await checkout(B)).statusCode,409);
+ const results=await Promise.all(Array.from({length:10},()=>checkout(A)));
+ assert.ok(results.every(x=>x.statusCode===200));
+ assert.equal(new Set(results.map(x=>x.json().checked_out_at)).size,1);
+ const history=actor=>app.inject({url:'/v1/visits',headers:headers(actor)});
+ assert.ok((await history(B)).json().visits.some(x=>x.booking_id===b.id));
+ assert.ok(!(await history(A)).json().visits.some(x=>x.booking_id===b.id));
+ await assert.rejects(apiPool.query('SELECT * FROM checkout_events'),{code:'42501'});
+});
