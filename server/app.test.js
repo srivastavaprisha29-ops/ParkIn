@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {buildApp} from './app.js';
+const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
+const headers=actor=>({authorization:'Bearer '+actor});
+test('auth rejects missing token and client supplied actor',async t=>{
+ const app=buildApp({pool:{query(){throw new Error('unexpected query');}},verifyToken:async x=>x});
+ t.after(()=>app.close());
+ assert.equal((await app.inject('/v1/bookings')).statusCode,401);
+ assert.equal((await app.inject({method:'POST',url:'/v1/bookings',headers:headers(A),payload:{spotId:A,start:new Date(Date.now()+86400000).toISOString(),hours:1,driverId:B}})).statusCode,400);
+});
+test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:12});
+ const app=buildApp({pool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await pool.end();});
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'CI fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const start=new Date(Date.now()+86400000).toISOString();
+ const book=actor=>app.inject({method:'POST',url:'/v1/bookings',headers:headers(actor),payload:{spotId:spot.id,start,hours:2}});
+ const results=await Promise.all(Array.from({length:10},(_,i)=>book(i%2?A:B)));
+ assert.equal(results.filter(r=>r.statusCode===201).length,1);
+ assert.equal(results.filter(r=>r.statusCode===409).length,9);
+ const winner=results.find(r=>r.statusCode===201).json();
+ assert.equal(winner.total_paise,10000);
+ const loser=winner.driver_id===A?B:A;
+ const list=await app.inject({url:'/v1/bookings',headers:headers(loser)});
+ assert.equal(list.json().bookings.some(b=>b.id===winner.id),false);
+ const cancel=actor=>app.inject({method:'POST',url:'/v1/bookings/'+winner.id+'/cancel',headers:headers(actor)});
+ assert.equal((await cancel(loser)).statusCode,409);
+ assert.equal((await cancel(winner.driver_id)).statusCode,200);
+ assert.equal((await book(loser)).statusCode,201);
+});

@@ -1,0 +1,14 @@
+{
+  "name": "parkin-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "fastify": "5.6.2",
+    "pg": "8.16.3",
+    "jose": "6.1.2"
+  }
+}
