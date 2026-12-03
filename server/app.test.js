@@ -45,9 +45,14 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  const count=await pool.query('SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status=$2',[spot.id,'reserved']);
  assert.equal(count.rows[0].n,1);
  const id=retries[0].json().id;
- const extend=(actor,hours)=>app.inject({method:'POST',url:'/v1/bookings/'+id+'/extend',headers:headers(actor),payload:{hours}});
+ const extend=(actor,hours,key=randomUUID())=>app.inject({method:'POST',url:'/v1/bookings/'+id+'/extend',headers:{...headers(actor),'idempotency-key':key},payload:{hours}});
  assert.equal((await extend(winner.driver_id,1)).statusCode,409);
- const extension=await extend(loser,1);
+ const extensionKey=randomUUID();
+ const extensions=await Promise.all(Array.from({length:10},()=>extend(loser,1,extensionKey)));
+ assert.ok(extensions.every(x=>x.statusCode===200));
+ assert.ok(extensions.every(x=>x.json().total_paise===15000));
+ assert.equal((await extend(loser,2,extensionKey)).statusCode,409);
+ const extension=extensions[0];
  assert.equal(extension.statusCode,200);
  assert.equal(extension.json().total_paise,15000);
  assert.equal((await extend(loser,2)).statusCode,409);
