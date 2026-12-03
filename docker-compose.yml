@@ -31,5 +31,6 @@ services:
       - ./db/015_closures.sql:/docker-entrypoint-initdb.d/015_closures.sql:ro
       - ./db/016_closure_management.sql:/docker-entrypoint-initdb.d/016_closure_management.sql:ro
       - ./db/017_owner_reservations.sql:/docker-entrypoint-initdb.d/017_owner_reservations.sql:ro
+      - ./db/018_occupancy.sql:/docker-entrypoint-initdb.d/018_occupancy.sql:ro
 volumes:
   parkin_postgres_data:
