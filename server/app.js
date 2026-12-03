@@ -1,3 +1,4 @@
+import {operatorView,operatorViewScript} from './operator-view.js';
 import {parkingPassQr} from './pass-qr.js';
 import {passView,passViewScript} from './pass-view.js';
 import {randomBytes,createHash} from 'node:crypto';
@@ -158,5 +159,7 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT public.owner_reservations($1,$2,$3,$4,$5,$6,$7,$8) AS reservations',[req.actor,facilityId??null,spotId??null,from,to,status??null,limit,offset]);
     return {reservations:rows[0].reservations,limit,offset};
   });
+  app.get('/operator',async(req,reply)=>reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").header('Referrer-Policy','no-referrer').type('text/html').send(operatorView()));
+  app.get('/operator-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(operatorViewScript));
   return app;
 }
