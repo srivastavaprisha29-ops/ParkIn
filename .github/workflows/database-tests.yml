@@ -31,4 +31,5 @@ jobs:
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/004_lifecycle.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/005_extension_retries.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/006_holds.sql
+      - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/008_cancellation_audit.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_inventory.sql
