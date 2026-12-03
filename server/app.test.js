@@ -257,3 +257,34 @@ test('closures and schedule changes protect existing reservations',async t=>{
  const race=await Promise.all([reserve(4),close(A,4)]);
  assert.deepEqual(race.map(x=>x.statusCode).sort(),[201,409]);
 });
+
+test('closure removal and reassignment preserve ownership and reservations',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[f,g]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure management A','Demo'),($1,'Closure management B','Demo') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Managed bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '4 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
+ const start=new Date(d.start), at=h=>new Date(start.getTime()+h*3600000).toISOString();
+ const day=Number((await pool.query("SELECT extract(isodow FROM $1::timestamptz AT TIME ZONE 'Asia/Kolkata') AS day",[start])).rows[0].day);
+ await pool.query("INSERT INTO facility_hours VALUES($1,$2,480,1200)",[f.id,day]);
+ const base='/v1/owner/facilities/'+f.id;
+ const call=(actor,method,url,payload)=>app.inject({method,url,headers:headers(actor),...(payload?{payload}:{})});
+ const closure=await call(A,'POST',base+'/closures',{start:at(2),end:at(3),reason:'Maintenance'});
+ assert.equal(closure.statusCode,201);
+ const url=base+'/closures/'+closure.json().id;
+ assert.equal((await call(B,'GET',base+'/closures')).json().closures.length,0);
+ assert.equal((await call(A,'GET',base+'/closures')).json().closures.length,1);
+ assert.equal((await call(B,'DELETE',url)).statusCode,409);
+ assert.equal((await call(A,'DELETE',url)).statusCode,200);
+ assert.equal((await call(A,'GET',base+'/closures')).json().closures.length,0);
+ const booking=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(B),'idempotency-key':randomUUID()},payload:{spotId:s.id,start:at(2),hours:1}});
+ assert.equal(booking.statusCode,201);
+ assert.equal((await call(A,'DELETE',base+'/hours/'+day)).statusCode,409);
+ assert.equal((await call(A,'PUT','/v1/owner/spots/'+s.id+'/facility',{facilityId:g.id})).statusCode,409);
+ assert.equal((await call(B,'DELETE',base+'/hours/'+day)).statusCode,409);
+ assert.equal((await call(B,'POST','/v1/bookings/'+booking.json().id+'/cancel')).statusCode,200);
+ assert.equal((await call(A,'DELETE',base+'/hours/'+day)).statusCode,200);
+ assert.equal((await call(A,'PUT','/v1/owner/spots/'+s.id+'/facility',{facilityId:g.id})).statusCode,200);
+});
