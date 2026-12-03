@@ -36,7 +36,15 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  assert.equal(list.json().bookings.some(b=>b.id===winner.id),false);
  const cancel=actor=>app.inject({method:'POST',url:'/v1/bookings/'+winner.id+'/cancel',headers:headers(actor)});
  assert.equal((await cancel(loser)).statusCode,409);
- assert.equal((await cancel(winner.driver_id)).statusCode,200);
+ const quote=actor=>app.inject({url:'/v1/bookings/'+winner.id+'/cancellation-quote',headers:headers(actor)});
+ assert.equal((await quote(loser)).statusCode,409);
+ assert.equal((await quote(winner.driver_id)).json().refundQuotePaise,10000);
+ const cancellations=await Promise.all(Array.from({length:10},()=>cancel(winner.driver_id)));
+ assert.ok(cancellations.every(x=>x.statusCode===200));
+ const audit=await pool.query('SELECT * FROM cancellation_audit WHERE booking_id=$1',[winner.id]);
+ assert.equal(audit.rowCount,1);
+ assert.equal(audit.rows[0].refund_quote_paise,10000);
+ await assert.rejects(apiPool.query('SELECT * FROM cancellation_audit'),{code:'42501'});
  const key=randomUUID();
  const retries=await Promise.all(Array.from({length:10},()=>book(loser,key)));
  assert.ok(retries.every(r=>r.statusCode===201));
