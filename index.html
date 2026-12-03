@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ParkIn · Bengaluru Parking</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="discovery.css">
+  <script src="discovery.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -26,6 +28,10 @@
     </form>
     <p id="availability-note">Choose an arrival to check availability against demo bookings saved in this browser. Clear the arrival to browse all spots.</p>
     <p id="count" role="status"></p>
+    <h3>Neighbourhood map (demo)</h3>
+    <p>Illustrative neighbourhood positions only, not actual parking locations or navigation.</p>
+    <div id="discovery-map" role="group" aria-label="Illustrative Bengaluru parking map"></div>
+    <p id="map-status" role="status"></p>
     <div id="results" class="cards"></div>
   </section>
   <section class="panel" id="reserve" aria-labelledby="reserve-title">
