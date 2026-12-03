@@ -83,4 +83,8 @@ test('holds exclude competing reservations, expire and confirm only for owner',a
  const confirmed=await confirm(next.json().id,B);
  assert.equal(confirmed.statusCode,200);
  assert.equal(confirmed.json().hold_expires_at,null);
+ const retries=await Promise.all(Array.from({length:10},()=>confirm(next.json().id,B)));
+ assert.ok(retries.every(x=>x.statusCode===200&&x.json().id===next.json().id));
+ assert.equal((await request('/v1/bookings',A,key)).statusCode,409);
+ await assert.rejects(apiPool.query('SELECT * FROM hold_requests'),{code:'42501'});
 });
