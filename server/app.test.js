@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import {randomUUID} from 'node:crypto';
 import {buildApp} from './app.js';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const headers=actor=>({authorization:'Bearer '+actor});
@@ -16,7 +17,7 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  t.after(async()=>{await app.close();await pool.end();});
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'CI fixture','Bengaluru','Car',5000) RETURNING id",[A]);
  const start=new Date(Date.now()+86400000).toISOString();
- const book=actor=>app.inject({method:'POST',url:'/v1/bookings',headers:headers(actor),payload:{spotId:spot.id,start,hours:2}});
+ const book=(actor,key=randomUUID(),hours=2)=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(actor),'idempotency-key':key},payload:{spotId:spot.id,start,hours}});
  const results=await Promise.all(Array.from({length:10},(_,i)=>book(i%2?A:B)));
  assert.equal(results.filter(r=>r.statusCode===201).length,1);
  assert.equal(results.filter(r=>r.statusCode===409).length,9);
@@ -28,5 +29,11 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  const cancel=actor=>app.inject({method:'POST',url:'/v1/bookings/'+winner.id+'/cancel',headers:headers(actor)});
  assert.equal((await cancel(loser)).statusCode,409);
  assert.equal((await cancel(winner.driver_id)).statusCode,200);
- assert.equal((await book(loser)).statusCode,201);
+ const key=randomUUID();
+ const retries=await Promise.all(Array.from({length:10},()=>book(loser,key)));
+ assert.ok(retries.every(r=>r.statusCode===201));
+ assert.equal(new Set(retries.map(r=>r.json().id)).size,1);
+ assert.equal((await book(loser,key,1)).statusCode,409);
+ const count=await pool.query('SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status=$2',[spot.id,'reserved']);
+ assert.equal(count.rows[0].n,1);
 });
