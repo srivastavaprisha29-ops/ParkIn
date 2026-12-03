@@ -114,5 +114,24 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.owner_update_spot($1,$2,$3,$4)',[req.actor,req.params.id,req.body.hourlyRatePaise,req.body.active]);
     return rows[0];
   });
+  app.get('/v1/owner/facilities',{preHandler:auth},async req=>{
+    const {rows}=await pool.query('SELECT public.owner_facilities($1) AS facilities',[req.actor]);
+    return rows[0];
+  });
+  app.post('/v1/owner/facilities',{preHandler:auth,schema:{body:object({name:{type:'string',minLength:1,maxLength:80,pattern:'[^ ]'},address:{type:'string',minLength:1,maxLength:240,pattern:'[^ ]'},amenities:{type:'array',uniqueItems:true,maxItems:4,items:{type:'string',enum:['covered','ev','accessible','security']}}})}},async(req,reply)=>{
+    const {name,address,amenities}=req.body;
+    const {rows}=await pool.query('SELECT * FROM public.owner_create_facility($1,$2,$3,$4)',[req.actor,name,address,amenities]);
+    return reply.code(201).send(rows[0]);
+  });
+  app.put('/v1/owner/spots/:id/facility',{preHandler:auth,schema:{params:object({id:uuid}),body:object({facilityId:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.owner_assign_spot($1,$2,$3)',[req.actor,req.params.id,req.body.facilityId]);
+    return rows[0];
+  });
+  app.put('/v1/owner/facilities/:id/hours',{preHandler:auth,schema:{params:object({id:uuid}),body:object({weekday:{type:'integer',minimum:1,maximum:7},opensMinute:{type:'integer',minimum:0,maximum:1439},closesMinute:{type:'integer',minimum:1,maximum:1440}})}},async(req,reply)=>{
+    const {weekday,opensMinute,closesMinute}=req.body;
+    if(closesMinute<=opensMinute)return reply.code(400).send({error:'invalid_hours'});
+    const {rows}=await pool.query('SELECT * FROM public.owner_set_hours($1,$2,$3,$4,$5)',[req.actor,req.params.id,weekday,opensMinute,closesMinute]);
+    return rows[0];
+  });
   return app;
 }
