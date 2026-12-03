@@ -193,3 +193,26 @@ test('owner inventory is isolated and new listings start inactive',async t=>{
  assert.ok(!(await list(B)).json().spots.some(s=>s.id===spot.id));
  assert.equal((await app.inject({url:'/v1/owner/spots'})).statusCode,401);
 });
+
+test('facility capacity and hours are owner scoped',async t=>{
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();});
+ const call=(actor,method,url,payload)=>app.inject({method,url,headers:headers(actor),...(payload?{payload}:{})});
+ const facility=await call(A,'POST','/v1/owner/facilities',{name:'Facility fixture',address:'Bengaluru demo address',amenities:['covered','ev']});
+ assert.equal(facility.statusCode,201);
+ const id=facility.json().id;
+ const spot=await call(A,'POST','/v1/owner/spots',{name:'Facility bay',area:'Bengaluru',vehicle:'Car',hourlyRatePaise:5000});
+ assert.equal(spot.statusCode,201);
+ const assign='/v1/owner/spots/'+spot.json().id+'/facility';
+ assert.equal((await call(B,'PUT',assign,{facilityId:id})).statusCode,409);
+ assert.equal((await call(A,'PUT',assign,{facilityId:id})).statusCode,200);
+ const hours='/v1/owner/facilities/'+id+'/hours';
+ assert.equal((await call(B,'PUT',hours,{weekday:1,opensMinute:480,closesMinute:1200})).statusCode,409);
+ assert.equal((await call(A,'PUT',hours,{weekday:1,opensMinute:1200,closesMinute:480})).statusCode,400);
+ assert.equal((await call(A,'PUT',hours,{weekday:1,opensMinute:480,closesMinute:1200})).statusCode,200);
+ const list=(await call(A,'GET','/v1/owner/facilities')).json().facilities.find(f=>f.id===id);
+ assert.equal(Number(list.capacity),1);assert.equal(list.hours[0].opens_minute,480);
+ assert.ok(!(await call(B,'GET','/v1/owner/facilities')).json().facilities.some(f=>f.id===id));
+ await assert.rejects(apiPool.query('SELECT * FROM facilities'),{code:'42501'});
+});
