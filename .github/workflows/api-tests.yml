@@ -25,5 +25,6 @@ jobs:
         with:
           node-version: '22'
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/001_inventory.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_idempotency.sql
       - run: npm install --prefix server
       - run: npm test --prefix server
