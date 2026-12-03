@@ -29,5 +29,6 @@ services:
       - ./db/013_facilities.sql:/docker-entrypoint-initdb.d/013_facilities.sql:ro
       - ./db/014_schedule.sql:/docker-entrypoint-initdb.d/014_schedule.sql:ro
       - ./db/015_closures.sql:/docker-entrypoint-initdb.d/015_closures.sql:ro
+      - ./db/016_closure_management.sql:/docker-entrypoint-initdb.d/016_closure_management.sql:ro
 volumes:
   parkin_postgres_data:
