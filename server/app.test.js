@@ -13,10 +13,18 @@ test('auth rejects missing token and client supplied actor',async t=>{
 });
 test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:12});
- const app=buildApp({pool,verifyToken:async x=>x});
- t.after(async()=>{await app.close();await pool.end();});
+ assert.ok(process.env.API_DATABASE_URL,'Restricted API database URL required');
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL,max:12});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ for(const sql of ['SELECT * FROM bookings','DELETE FROM bookings','UPDATE parking_spots SET active=false','SELECT * FROM booking_requests','CREATE TABLE public.forbidden(id int)','SELECT reserve_spot(NULL,NULL,NULL,NULL)']) {
+   await assert.rejects(apiPool.query(sql),{code:'42501'});
+ }
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'CI fixture','Bengaluru','Car',5000) RETURNING id",[A]);
  const start=new Date(Date.now()+86400000).toISOString();
+ const available=await app.inject({url:'/v1/spots?start='+encodeURIComponent(start)+'&hours=2',headers:headers(A)});
+ assert.equal(available.statusCode,200);
+ assert.ok(available.json().spots.some(s=>s.id===spot.id));
  const book=(actor,key=randomUUID(),hours=2)=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(actor),'idempotency-key':key},payload:{spotId:spot.id,start,hours}});
  const results=await Promise.all(Array.from({length:10},(_,i)=>book(i%2?A:B)));
  assert.equal(results.filter(r=>r.statusCode===201).length,1);
