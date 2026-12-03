@@ -1,0 +1,23 @@
+name: Compose tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up -d --wait --wait-timeout 120
+      - run: docker compose exec -T postgres psql -U parkin -d parkin -v ON_ERROR_STOP=1 < db/test_inventory.sql
+      - run: docker compose exec -T postgres psql -U parkin -d parkin -v ON_ERROR_STOP=1 -c "CREATE TABLE compose_persistence_probe(id integer PRIMARY KEY); INSERT INTO compose_persistence_probe VALUES (1);"
+      - run: docker compose down
+      - run: docker compose up -d --wait --wait-timeout 120
+      - run: docker compose exec -T postgres psql -U parkin -d parkin -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM compose_persistence_probe WHERE id=1) THEN RAISE EXCEPTION 'Persistence failed'; END IF; END \$\$;"
+      - if: always()
+        run: docker compose logs postgres
+      - if: always()
+        run: docker compose down -v
