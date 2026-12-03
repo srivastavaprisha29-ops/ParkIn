@@ -79,7 +79,11 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT public.issue_pass($1,$2,$3) AS expires_at',[req.params.id,req.actor,hashPass(token)]);
     return reply.header('Cache-Control','no-store').send({token,expiresAt:rows[0].expires_at});
   });
-  app.post('/v1/operator/pass/redeem',{preHandler:auth,schema:{body:object({token:{type:'string',pattern:'^[A-Za-z0-9_-]{43}
+  app.post('/v1/operator/pass/redeem',{preHandler:auth,schema:{body:object({token:{type:'string',pattern:'^[A-Za-z0-9_-]{43}}},async req=>{
+    const {rows}=await pool.query('SELECT public.redeem_pass($1,$2) AS event',[hashPass(req.body.token),req.actor]);
+    return rows[0].event;
+  });
+  return app;
 }
 }})}},async req=>{
     const {rows}=await pool.query('SELECT public.redeem_pass($1,$2) AS event',[hashPass(req.body.token),req.actor]);
