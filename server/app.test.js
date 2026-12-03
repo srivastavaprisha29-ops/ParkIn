@@ -233,3 +233,27 @@ test('facility schedule blocks discovery and reservations outside IST hours',asy
  assert.equal((await reserve(early)).statusCode,409);
  assert.equal((await reserve(start)).statusCode,201);
 });
+
+test('closures and schedule changes protect existing reservations',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure fixture','Demo address') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Closure bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '3 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
+ const start=new Date(d.start), at=h=>new Date(start.getTime()+h*3600000).toISOString();
+ const day=Number((await pool.query("SELECT extract(isodow FROM $1::timestamptz AT TIME ZONE 'Asia/Kolkata') AS day",[start])).rows[0].day);
+ await pool.query("INSERT INTO facility_hours VALUES($1,$2,480,1200)",[f.id,day]);
+ const reserve=h=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(B),'idempotency-key':randomUUID()},payload:{spotId:s.id,start:at(h),hours:1}});
+ const close=(actor,h)=>app.inject({method:'POST',url:'/v1/owner/facilities/'+f.id+'/closures',headers:headers(actor),payload:{start:at(h),end:at(h+1),reason:'Maintenance'}});
+ assert.equal((await reserve(0)).statusCode,201);
+ assert.equal((await close(A,0)).statusCode,409);
+ assert.equal((await close(B,2)).statusCode,409);
+ assert.equal((await close(A,2)).statusCode,201);
+ assert.equal((await reserve(2)).statusCode,409);
+ const edit=await app.inject({method:'PUT',url:'/v1/owner/facilities/'+f.id+'/hours',headers:headers(A),payload:{weekday:day,opensMinute:540,closesMinute:1200}});
+ assert.equal(edit.statusCode,409);
+ const race=await Promise.all([reserve(4),close(A,4)]);
+ assert.deepEqual(race.map(x=>x.statusCode).sort(),[201,409]);
+});
