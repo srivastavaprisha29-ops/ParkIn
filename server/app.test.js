@@ -44,4 +44,13 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  assert.equal((await book(loser,key,1)).statusCode,409);
  const count=await pool.query('SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status=$2',[spot.id,'reserved']);
  assert.equal(count.rows[0].n,1);
+ const id=retries[0].json().id;
+ const extend=(actor,hours)=>app.inject({method:'POST',url:'/v1/bookings/'+id+'/extend',headers:headers(actor),payload:{hours}});
+ assert.equal((await extend(winner.driver_id,1)).statusCode,409);
+ const extension=await extend(loser,1);
+ assert.equal(extension.statusCode,200);
+ assert.equal(extension.json().total_paise,15000);
+ assert.equal((await extend(loser,2)).statusCode,409);
+ const history=await app.inject({url:'/v1/bookings',headers:headers(loser)});
+ assert.equal(history.json().bookings.find(b=>b.id===id).lifecycle,'upcoming');
 });
