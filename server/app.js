@@ -72,5 +72,13 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT public.record_attendance($1,$2,$3) AS event',[req.params.id,req.actor,req.body.decision]);
     return rows[0].event;
   });
+  app.post('/v1/operator/bookings/:id/checkout',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT public.checkout_booking($1,$2) AS event',[req.params.id,req.actor]);
+    return rows[0].event;
+  });
+  app.get('/v1/visits',{preHandler:auth},async req=>{
+    const {rows}=await pool.query('SELECT public.api_visit_history($1) AS visits',[req.actor]);
+    return {visits:rows[0].visits};
+  });
   return app;
 }
