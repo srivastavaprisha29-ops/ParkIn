@@ -1,3 +1,5 @@
+import {parkingPassQr} from './pass-qr.js';
+import {passView,passViewScript} from './pass-view.js';
 import {randomBytes,createHash} from 'node:crypto';
 import Fastify from 'fastify';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -76,8 +78,9 @@ export function buildApp({pool,verifyToken}) {
   const hashPass=token=>createHash('sha256').update(token).digest('hex');
   app.post('/v1/bookings/:id/pass',{preHandler:auth,schema:{params:object({id:uuid})}},async(req,reply)=>{
     const token=randomBytes(32).toString('base64url');
+    const qr=await parkingPassQr(token);
     const {rows}=await pool.query('SELECT public.issue_pass($1,$2,$3) AS expires_at',[req.params.id,req.actor,hashPass(token)]);
-    return reply.header('Cache-Control','no-store').send({token,expiresAt:rows[0].expires_at});
+    return reply.header('Cache-Control','no-store').send({token,qr,expiresAt:rows[0].expires_at});
   });
   app.post('/v1/operator/pass/redeem',{preHandler:auth,schema:{body:object({token:{type:'string',minLength:43,maxLength:43,pattern:'^[A-Za-z0-9_-]+$'}})}},async req=>{
     const {rows}=await pool.query('SELECT public.redeem_pass($1,$2) AS event',[hashPass(req.body.token),req.actor]);
@@ -87,5 +90,15 @@ export function buildApp({pool,verifyToken}) {
     await pool.query('SELECT public.revoke_pass($1,$2)',[req.params.id,req.actor]);
     return {revoked:true};
   });
+  app.post('/v1/operator/bookings/:id/checkout',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT public.checkout_booking($1,$2) AS event',[req.params.id,req.actor]);
+    return rows[0].event;
+  });
+  app.get('/v1/visits',{preHandler:auth},async req=>{
+    const {rows}=await pool.query('SELECT public.api_visit_history($1) AS visits',[req.actor]);
+    return {visits:rows[0].visits};
+  });
+  app.get('/pass',{onRequest:async(req,reply)=>{reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'").header('Referrer-Policy','no-referrer');}},async(req,reply)=>reply.type('text/html').send(passView()));
+  app.get('/pass-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(passViewScript));
   return app;
 }
