@@ -1,0 +1,10 @@
+import pg from 'pg';
+import {buildApp,tokenVerifier} from './app.js';
+const {DATABASE_URL,AUTH_ISSUER,AUTH_AUDIENCE,AUTH_JWKS_URL}=process.env;
+if(!DATABASE_URL) throw new Error('DATABASE_URL required');
+const verifyToken=tokenVerifier({issuer:AUTH_ISSUER,audience:AUTH_AUDIENCE,jwksUrl:AUTH_JWKS_URL});
+const pool=new pg.Pool({connectionString:DATABASE_URL,max:10,connectionTimeoutMillis:5000});
+const app=buildApp({pool,verifyToken});
+app.addHook('onClose',()=>pool.end());
+await app.listen({host:'127.0.0.1',port:3000});
+for(const signal of ['SIGINT','SIGTERM']) process.once(signal,async()=>{await app.close();});
