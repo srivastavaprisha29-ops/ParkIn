@@ -36,4 +36,14 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION issue_pass(uuid,uuid,text),redeem_pass(text,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION issue_pass(uuid,uuid,text),redeem_pass(text,uuid) TO parkin_api;
+CREATE FUNCTION revoke_pass(p_booking uuid,p_driver uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $
+BEGIN
+ PERFORM 1 FROM public.bookings WHERE id=p_booking AND driver_id=p_driver FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Pass unavailable' USING ERRCODE='22023'; END IF;
+ DELETE FROM public.parking_passes WHERE booking_id=p_booking AND redeemed_at IS NULL;
+ RETURN true;
+END $;
+REVOKE ALL ON FUNCTION revoke_pass(uuid,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION revoke_pass(uuid,uuid) TO parkin_api;
 COMMIT;
