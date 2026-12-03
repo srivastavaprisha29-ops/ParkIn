@@ -45,10 +45,14 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/v1/bookings',{preHandler:auth},async req=>{
     const {rows}=await pool.query('SELECT * FROM public.api_history($1)',[req.actor]);
-    return {bookings:rows};
+    return {bookings:rows.map(b=>({...b,lifecycle:b.status==='cancelled'?'cancelled':Date.parse(b.ends_at)<=Date.now()?'completed':Date.parse(b.starts_at)<=Date.now()?'active':'upcoming'}))};
   });
   app.post('/v1/bookings/:id/cancel',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
     const {rows}=await pool.query('SELECT * FROM public.cancel_booking($1,$2)',[req.params.id,req.actor]);
+    return rows[0];
+  });
+  app.post('/v1/bookings/:id/extend',{preHandler:auth,schema:{params:object({id:uuid}),body:object({hours:{type:'integer',minimum:1,maximum:3}})}},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.extend_booking($1,$2,$3)',[req.params.id,req.actor,req.body.hours]);
     return rows[0];
   });
   return app;
