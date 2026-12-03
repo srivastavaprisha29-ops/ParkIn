@@ -1,3 +1,5 @@
+import {PNG} from 'pngjs';
+import jsQR from 'jsqr';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
@@ -135,9 +137,43 @@ test('parking passes rotate and redeem only once by owner',async t=>{
  await pool.query("UPDATE parking_passes SET expires_at=now()-interval '1 second' WHERE booking_id=$1",[b.id]);
  assert.equal((await redeem(A,expired.json().token)).statusCode,409);
  const fresh=await issue(B);
+ assert.equal(fresh.headers['cache-control'],'no-store');
+ const png=PNG.sync.read(Buffer.from(fresh.json().qr.split(',')[1],'base64'));
+ assert.equal(jsQR(new Uint8ClampedArray(png.data),png.width,png.height)?.data,fresh.json().token);
  const results=await Promise.all(Array.from({length:10},()=>redeem(A,fresh.json().token)));
  assert.equal(results.filter(x=>x.statusCode===200).length,1);
  assert.equal(results.filter(x=>x.statusCode===409).length,9);
  assert.equal((await issue(B)).statusCode,409);
  await assert.rejects(apiPool.query('SELECT * FROM parking_passes'),{code:'42501'});
+});
+
+test('checkout requires owner and check-in, and concurrent retries preserve history',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Checkout fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '20 minutes',now()+interval '40 minutes',5000) RETURNING id",[spot.id,B]);
+ const checkout=actor=>app.inject({method:'POST',url:'/v1/operator/bookings/'+b.id+'/checkout',headers:headers(actor)});
+ assert.equal((await checkout(A)).statusCode,409);
+ await pool.query("SELECT record_attendance($1,$2,'checked_in')",[b.id,A]);
+ assert.equal((await checkout(B)).statusCode,409);
+ const results=await Promise.all(Array.from({length:10},()=>checkout(A)));
+ assert.ok(results.every(x=>x.statusCode===200));
+ assert.equal(new Set(results.map(x=>x.json().checked_out_at)).size,1);
+ const history=actor=>app.inject({url:'/v1/visits',headers:headers(actor)});
+ assert.ok((await history(B)).json().visits.some(x=>x.booking_id===b.id));
+ assert.ok(!(await history(A)).json().visits.some(x=>x.booking_id===b.id));
+ await assert.rejects(apiPool.query('SELECT * FROM checkout_events'),{code:'42501'});
+});
+
+test('pass view is served with restricted content policy',async t=>{
+ const app=buildApp({pool:{},verifyToken:async x=>x});
+ t.after(()=>app.close());
+ const page=await app.inject({url:'/pass'});
+ assert.equal(page.statusCode,200);
+ assert.equal(page.headers['cache-control'],'no-store');
+ assert.match(page.headers['content-security-policy'],/frame-ancestors 'none'/);
+ assert.match(page.body,/Digital parking pass/);
+ assert.equal((await app.inject({url:'/pass-view.js'})).statusCode,200);
 });
