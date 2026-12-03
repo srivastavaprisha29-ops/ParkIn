@@ -111,3 +111,33 @@ test('owner attendance decisions are exclusive and retry safe',async t=>{
  assert.equal(stored.rows[0].status,event.decision==='no_show'?'cancelled':'reserved');
  await assert.rejects(apiPool.query('SELECT * FROM attendance_events'),{code:'42501'});
 });
+
+test('parking passes rotate and redeem only once by owner',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Pass fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '1 minute',now()+interval '59 minutes',5000) RETURNING id",[spot.id,B]);
+ const issue=actor=>app.inject({method:'POST',url:'/v1/bookings/'+b.id+'/pass',headers:headers(actor)});
+ assert.equal((await issue(A)).statusCode,409);
+ const first=await issue(B), second=await issue(B);
+ assert.equal(first.statusCode,200); assert.equal(second.statusCode,200);
+ const redeem=(actor,token)=>app.inject({method:'POST',url:'/v1/operator/pass/redeem',headers:headers(actor),payload:{token}});
+ assert.equal((await redeem(A,first.json().token)).statusCode,409);
+ assert.equal((await redeem(B,second.json().token)).statusCode,409);
+ const revoke=actor=>app.inject({method:'DELETE',url:'/v1/bookings/'+b.id+'/pass',headers:headers(actor)});
+ assert.equal((await revoke(A)).statusCode,409);
+ assert.equal((await revoke(B)).statusCode,200);
+ assert.equal((await revoke(B)).statusCode,200);
+ assert.equal((await redeem(A,second.json().token)).statusCode,409);
+ const expired=await issue(B);
+ await pool.query("UPDATE parking_passes SET expires_at=now()-interval '1 second' WHERE booking_id=$1",[b.id]);
+ assert.equal((await redeem(A,expired.json().token)).statusCode,409);
+ const fresh=await issue(B);
+ const results=await Promise.all(Array.from({length:10},()=>redeem(A,fresh.json().token)));
+ assert.equal(results.filter(x=>x.statusCode===200).length,1);
+ assert.equal(results.filter(x=>x.statusCode===409).length,9);
+ assert.equal((await issue(B)).statusCode,409);
+ await assert.rejects(apiPool.query('SELECT * FROM parking_passes'),{code:'42501'});
+});
