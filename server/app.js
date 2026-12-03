@@ -51,9 +51,11 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.cancel_booking($1,$2)',[req.params.id,req.actor]);
     return rows[0];
   });
-  app.post('/v1/bookings/:id/extend',{preHandler:auth,schema:{params:object({id:uuid}),body:object({hours:{type:'integer',minimum:1,maximum:3}})}},async req=>{
-    const {rows}=await pool.query('SELECT * FROM public.extend_booking($1,$2,$3)',[req.params.id,req.actor,req.body.hours]);
-    return rows[0];
+  app.post('/v1/bookings/:id/extend',{preHandler:auth,schema:{params:object({id:uuid}),body:object({hours:{type:'integer',minimum:1,maximum:3}})}},async (req,reply)=>{
+    const key=req.headers['idempotency-key'];
+    if(typeof key!=='string'||!new RegExp(uuid.pattern).test(key)) return reply.code(400).send({error:'idempotency_key_required'});
+    const {rows}=await pool.query('SELECT public.extend_once($1,$2,$3,$4) AS result',[req.params.id,req.actor,req.body.hours,key]);
+    return rows[0].result;
   });
   return app;
 }
