@@ -139,5 +139,17 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.owner_add_closure($1,$2,$3,$4,$5)',[req.actor,req.params.id,start,end,reason]);
     return reply.code(201).send(rows[0]);
   });
+  app.get('/v1/owner/facilities/:id/closures',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.owner_closures($1,$2)',[req.actor,req.params.id]);
+    return {closures:rows};
+  });
+  app.delete('/v1/owner/facilities/:id/closures/:closureId',{preHandler:auth,schema:{params:object({id:uuid,closureId:uuid})}},async req=>{
+    await pool.query('SELECT public.owner_remove_closure($1,$2,$3)',[req.actor,req.params.id,req.params.closureId]);
+    return {removed:true};
+  });
+  app.delete('/v1/owner/facilities/:id/hours/:weekday',{preHandler:auth,schema:{params:object({id:uuid,weekday:{type:'integer',minimum:1,maximum:7}})}},async req=>{
+    await pool.query('SELECT public.owner_close_day($1,$2,$3)',[req.actor,req.params.id,req.params.weekday]);
+    return {closed:true};
+  });
   return app;
 }
