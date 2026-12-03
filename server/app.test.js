@@ -288,3 +288,24 @@ test('closure removal and reassignment preserve ownership and reservations',asyn
  assert.equal((await call(A,'DELETE',base+'/hours/'+day)).statusCode,200);
  assert.equal((await call(A,'PUT','/v1/owner/spots/'+s.id+'/facility',{facilityId:g.id})).statusCode,200);
 });
+
+test('owner reservations are scoped, paginated and omit driver identity',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Owner history fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const start=new Date(Date.now()+86400000), end=new Date(start.getTime()+3600000);
+ const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,$3,$4,5000) RETURNING id",[s.id,B,start,end]);
+ const q=new URLSearchParams({from:new Date(start.getTime()-3600000).toISOString(),to:new Date(end.getTime()+3600000).toISOString(),spotId:s.id,status:'upcoming',limit:'1'});
+ const url='/v1/owner/reservations?'+q;
+ const own=await app.inject({url,headers:headers(A)});
+ assert.equal(own.statusCode,200);
+ const row=own.json().reservations[0];
+ assert.equal(row.booking_id,b.id);assert.equal(row.total_paise,5000);
+ assert.ok(!('driver_id' in row));assert.ok(!('token' in row));
+ assert.equal((await app.inject({url,headers:headers(B)})).json().reservations.length,0);
+ assert.equal((await app.inject({url:url+'&offset=1',headers:headers(A)})).json().reservations.length,0);
+ assert.equal((await app.inject({url})).statusCode,401);
+ assert.equal((await app.inject({url:'/v1/owner/reservations?from='+encodeURIComponent(end.toISOString())+'&to='+encodeURIComponent(start.toISOString()),headers:headers(A)})).statusCode,400);
+});

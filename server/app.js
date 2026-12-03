@@ -151,5 +151,12 @@ export function buildApp({pool,verifyToken}) {
     await pool.query('SELECT public.owner_close_day($1,$2,$3)',[req.actor,req.params.id,req.params.weekday]);
     return {closed:true};
   });
+  app.get('/v1/owner/reservations',{preHandler:auth,schema:{querystring:{type:'object',additionalProperties:false,required:['from','to'],properties:{from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},facilityId:uuid,spotId:uuid,status:{type:'string',enum:['upcoming','active','completed','cancelled','held','expired','no_show']},limit:{type:'integer',minimum:1,maximum:100,default:25},offset:{type:'integer',minimum:0,maximum:100000,default:0}}}}},async(req,reply)=>{
+    const {from,to,facilityId,spotId,status,limit,offset}=req.query;
+    const span=Date.parse(to)-Date.parse(from);
+    if(!Number.isFinite(span)||span<=0||span>93*86400000)return reply.code(400).send({error:'invalid_date_range'});
+    const {rows}=await pool.query('SELECT public.owner_reservations($1,$2,$3,$4,$5,$6,$7,$8) AS reservations',[req.actor,facilityId??null,spotId??null,from,to,status??null,limit,offset]);
+    return {reservations:rows[0].reservations,limit,offset};
+  });
   return app;
 }
