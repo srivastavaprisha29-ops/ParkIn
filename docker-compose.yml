@@ -23,5 +23,6 @@ services:
       - ./db/006_holds.sql:/docker-entrypoint-initdb.d/006_holds.sql:ro
       - ./db/007_hold_reliability.sql:/docker-entrypoint-initdb.d/007_hold_reliability.sql:ro
       - ./db/009_attendance.sql:/docker-entrypoint-initdb.d/009_attendance.sql:ro
+      - ./db/011_checkout.sql:/docker-entrypoint-initdb.d/011_checkout.sql:ro
 volumes:
   parkin_postgres_data:
