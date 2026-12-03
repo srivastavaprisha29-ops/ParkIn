@@ -33,27 +33,22 @@ export function buildApp({pool,verifyToken}) {
   app.get('/v1/spots',{preHandler:auth,schema:{querystring:object(slot)}},async(req,reply)=>{
     const {start,hours}=req.query;
     if(Date.parse(start)<=Date.now()) return reply.code(400).send({error:'invalid_start'});
-    const {rows}=await pool.query(`SELECT s.id,s.name,s.area,s.vehicle,s.hourly_rate_paise,
-      s.hourly_rate_paise*$2::integer AS total_paise FROM parking_spots s
-      WHERE s.active AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.spot_id=s.id
-      AND b.status='reserved' AND tstzrange(b.starts_at,b.ends_at,'[)') &&
-      tstzrange($1::timestamptz,$1::timestamptz+make_interval(hours=>$2::integer),'[)'))
-      ORDER BY s.id LIMIT 100`,[start,hours]);
+    const {rows}=await pool.query('SELECT * FROM public.api_available($1,$2)',[start,hours]);
     return {spots:rows};
   });
   app.post('/v1/bookings',{preHandler:auth,schema:{body:object({spotId:uuid,...slot})}},async(req,reply)=>{
     const {spotId,start,hours}=req.body;
     const key=req.headers['idempotency-key'];
     if(typeof key !== 'string' || !new RegExp(uuid.pattern).test(key)) return reply.code(400).send({error:'idempotency_key_required'});
-    const {rows}=await pool.query('SELECT * FROM reserve_once($1,$2,$3,$4,$5)',[spotId,req.actor,start,hours,key]);
+    const {rows}=await pool.query('SELECT * FROM public.reserve_once($1,$2,$3,$4,$5)',[spotId,req.actor,start,hours,key]);
     return reply.code(201).send(rows[0]);
   });
   app.get('/v1/bookings',{preHandler:auth},async req=>{
-    const {rows}=await pool.query('SELECT * FROM bookings WHERE driver_id=$1 ORDER BY created_at DESC LIMIT 100',[req.actor]);
+    const {rows}=await pool.query('SELECT * FROM public.api_history($1)',[req.actor]);
     return {bookings:rows};
   });
   app.post('/v1/bookings/:id/cancel',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
-    const {rows}=await pool.query('SELECT * FROM cancel_booking($1,$2)',[req.params.id,req.actor]);
+    const {rows}=await pool.query('SELECT * FROM public.cancel_booking($1,$2)',[req.params.id,req.actor]);
     return rows[0];
   });
   return app;

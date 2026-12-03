@@ -26,5 +26,9 @@ jobs:
           node-version: '22'
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/001_inventory.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/002_idempotency.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/003_api_role.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE parkin_ci LOGIN PASSWORD 'ci-only' IN ROLE parkin_api;"
       - run: npm install --prefix server
       - run: npm test --prefix server
+        env:
+          API_DATABASE_URL: postgresql://parkin_ci:ci-only@localhost:5432/parkin
