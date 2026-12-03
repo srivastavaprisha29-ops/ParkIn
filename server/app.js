@@ -45,7 +45,7 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/v1/bookings',{preHandler:auth},async req=>{
     const {rows}=await pool.query('SELECT * FROM public.api_history($1)',[req.actor]);
-    return {bookings:rows.map(b=>({...b,lifecycle:b.status==='cancelled'?'cancelled':Date.parse(b.ends_at)<=Date.now()?'completed':Date.parse(b.starts_at)<=Date.now()?'active':'upcoming'}))};
+    return {bookings:rows.map(b=>({...b,lifecycle:b.hold_expires_at&&Date.parse(b.hold_expires_at)<=Date.now()?'expired':b.status==='reserved'&&b.hold_expires_at?'held':b.status==='cancelled'?'cancelled':Date.parse(b.ends_at)<=Date.now()?'completed':Date.parse(b.starts_at)<=Date.now()?'active':'upcoming'}))};
   });
   app.post('/v1/bookings/:id/cancel',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
     const {rows}=await pool.query('SELECT * FROM public.cancel_booking($1,$2)',[req.params.id,req.actor]);
@@ -56,6 +56,17 @@ export function buildApp({pool,verifyToken}) {
     if(typeof key!=='string'||!new RegExp(uuid.pattern).test(key)) return reply.code(400).send({error:'idempotency_key_required'});
     const {rows}=await pool.query('SELECT public.extend_once($1,$2,$3,$4) AS result',[req.params.id,req.actor,req.body.hours,key]);
     return rows[0].result;
+  });
+  app.post('/v1/holds',{preHandler:auth,schema:{body:object({spotId:uuid,...slot})}},async(req,reply)=>{
+    const key=req.headers['idempotency-key'];
+    if(typeof key!=='string'||!new RegExp(uuid.pattern).test(key)) return reply.code(400).send({error:'idempotency_key_required'});
+    const {spotId,start,hours}=req.body;
+    const {rows}=await pool.query('SELECT * FROM public.create_hold($1,$2,$3,$4,$5)',[spotId,req.actor,start,hours,key]);
+    return reply.code(201).send(rows[0]);
+  });
+  app.post('/v1/holds/:id/confirm',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.confirm_hold($1,$2)',[req.params.id,req.actor]);
+    return rows[0];
   });
   return app;
 }

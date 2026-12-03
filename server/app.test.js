@@ -59,3 +59,28 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  const history=await app.inject({url:'/v1/bookings',headers:headers(loser)});
  assert.equal(history.json().bookings.find(b=>b.id===id).lifecycle,'upcoming');
 });
+
+test('holds exclude competing reservations, expire and confirm only for owner',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Hold fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const start=new Date(Date.now()+86400000).toISOString();
+ const request=(url,actor,key=randomUUID())=>app.inject({method:'POST',url,headers:{...headers(actor),'idempotency-key':key},payload:{spotId:spot.id,start,hours:1}});
+ const key=randomUUID();
+ const hold=await request('/v1/holds',A,key);
+ assert.equal(hold.statusCode,201);
+ assert.ok(hold.json().hold_expires_at);
+ assert.equal((await request('/v1/holds',A,key)).json().id,hold.json().id);
+ assert.equal((await request('/v1/bookings',B)).statusCode,409);
+ const confirm=(id,actor)=>app.inject({method:'POST',url:'/v1/holds/'+id+'/confirm',headers:headers(actor)});
+ assert.equal((await confirm(hold.json().id,B)).statusCode,409);
+ await pool.query("UPDATE bookings SET hold_expires_at=now()-interval '1 second' WHERE id=$1",[hold.json().id]);
+ assert.equal((await confirm(hold.json().id,A)).statusCode,409);
+ const next=await request('/v1/holds',B);
+ assert.equal(next.statusCode,201);
+ const confirmed=await confirm(next.json().id,B);
+ assert.equal(confirmed.statusCode,200);
+ assert.equal(confirmed.json().hold_expires_at,null);
+});
