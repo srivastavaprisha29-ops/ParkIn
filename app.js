@@ -199,6 +199,7 @@ function render() {
   const hours = Number(values.get("hours"));
   if (arrivalInput.validity.badInput || (arrival && (!Number.isFinite(start) || start <= Date.now()))) {
     results.replaceChildren();
+    renderDiscoveryMap([],()=>{});
     count.textContent = "Choose a future arrival in Bengaluru, or clear the arrival to browse all spots.";
     return;
   }
@@ -214,6 +215,7 @@ function render() {
     && (max === "" || spot.price <= Number(max))
     && (!slot || !hasOverlap(bookings, spot, slot.start, slot.hours))
   );
+  renderDiscoveryMap(matches, spot=>selectSpot(spot,slot));
   results.replaceChildren(...matches.map(({ spot, source }) => makeCard(spot, source, slot)));
   count.textContent = matches.length
     ? matches.length + (matches.length === 1 ? " spot" : " spots") + (slot ? " available" : " found")
