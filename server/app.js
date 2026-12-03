@@ -68,5 +68,9 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.confirm_hold($1,$2)',[req.params.id,req.actor]);
     return rows[0];
   });
+  app.get('/v1/bookings/:id/cancellation-quote',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT public.cancellation_quote($1,$2) AS quote',[req.params.id,req.actor]);
+    return rows[0].quote;
+  });
   return app;
 }
