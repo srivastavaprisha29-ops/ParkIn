@@ -133,5 +133,11 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.owner_set_hours($1,$2,$3,$4,$5)',[req.actor,req.params.id,weekday,opensMinute,closesMinute]);
     return rows[0];
   });
+  app.post('/v1/owner/facilities/:id/closures',{preHandler:auth,schema:{params:object({id:uuid}),body:object({start:{type:'string',format:'date-time'},end:{type:'string',format:'date-time'},reason:{type:'string',minLength:1,maxLength:120,pattern:'[^ ]'}})}},async(req,reply)=>{
+    const {start,end,reason}=req.body;
+    if(Date.parse(end)<=Date.parse(start))return reply.code(400).send({error:'invalid_interval'});
+    const {rows}=await pool.query('SELECT * FROM public.owner_add_closure($1,$2,$3,$4,$5)',[req.actor,req.params.id,start,end,reason]);
+    return reply.code(201).send(rows[0]);
+  });
   return app;
 }
