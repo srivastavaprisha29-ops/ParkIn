@@ -21,5 +21,6 @@ services:
       - ./db/004_lifecycle.sql:/docker-entrypoint-initdb.d/004_lifecycle.sql:ro
       - ./db/005_extension_retries.sql:/docker-entrypoint-initdb.d/005_extension_retries.sql:ro
       - ./db/006_holds.sql:/docker-entrypoint-initdb.d/006_holds.sql:ro
+      - ./db/007_hold_reliability.sql:/docker-entrypoint-initdb.d/007_hold_reliability.sql:ro
 volumes:
   parkin_postgres_data:
