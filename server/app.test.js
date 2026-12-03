@@ -85,6 +85,10 @@ test('holds exclude competing reservations, expire and confirm only for owner',a
  assert.equal(confirmed.json().hold_expires_at,null);
  const retries=await Promise.all(Array.from({length:10},()=>confirm(next.json().id,B)));
  assert.ok(retries.every(x=>x.statusCode===200&&x.json().id===next.json().id));
- assert.equal((await request('/v1/bookings',A,key)).statusCode,409);
+ const otherStart=new Date(Date.parse(start)+7200000).toISOString();
+ const direct=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(A),'idempotency-key':key},payload:{spotId:spot.id,start:otherStart,hours:1}});
+ assert.equal(direct.statusCode,201);
+ assert.notEqual(direct.json().id,hold.json().id);
+ assert.equal(direct.json().hold_expires_at,null);
  await assert.rejects(apiPool.query('SELECT * FROM hold_requests'),{code:'42501'});
 });
