@@ -309,3 +309,18 @@ test('owner reservations are scoped, paginated and omit driver identity',async t
  assert.equal((await app.inject({url})).statusCode,401);
  assert.equal((await app.inject({url:'/v1/owner/reservations?from='+encodeURIComponent(end.toISOString())+'&to='+encodeURIComponent(start.toISOString()),headers:headers(A)})).statusCode,400);
 });
+
+test('operator console is served with no-store and external script',async t=>{
+ const app=buildApp({pool:{},verifyToken:async()=>null});
+ t.after(()=>app.close());
+ const page=await app.inject({url:'/operator'});
+ assert.equal(page.statusCode,200);
+ assert.equal(page.headers['cache-control'],'no-store');
+ assert.ok(page.headers['content-security-policy'].includes("frame-ancestors 'none'"));
+ assert.ok(page.body.includes('ParkIn operator console'));
+ const script=await app.inject({url:'/operator-view.js'});
+ assert.equal(script.statusCode,200);
+ assert.equal(script.headers['cache-control'],'no-store');
+ assert.doesNotThrow(()=>new Function(script.body));
+ assert.equal((await app.inject({method:'POST',url:'/v1/operator/pass/redeem',payload:{token:'a'.repeat(43)}})).statusCode,401);
+});
