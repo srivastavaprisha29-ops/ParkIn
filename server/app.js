@@ -100,5 +100,19 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/pass',{onRequest:async(req,reply)=>{reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'").header('Referrer-Policy','no-referrer');}},async(req,reply)=>reply.type('text/html').send(passView()));
   app.get('/pass-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(passViewScript));
+  const rate={type:'integer',minimum:0,maximum:1000000};
+  app.get('/v1/owner/spots',{preHandler:auth},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.owner_inventory($1)',[req.actor]);
+    return {spots:rows};
+  });
+  app.post('/v1/owner/spots',{preHandler:auth,schema:{body:object({name:{type:'string',minLength:1,maxLength:80},area:{type:'string',minLength:1,maxLength:60},vehicle:{type:'string',enum:['Car','Two-wheeler']},hourlyRatePaise:rate})}},async(req,reply)=>{
+    const {name,area,vehicle,hourlyRatePaise}=req.body;
+    const {rows}=await pool.query('SELECT * FROM public.owner_create_spot($1,$2,$3,$4,$5)',[req.actor,name,area,vehicle,hourlyRatePaise]);
+    return reply.code(201).send(rows[0]);
+  });
+  app.put('/v1/owner/spots/:id',{preHandler:auth,schema:{params:object({id:uuid}),body:object({hourlyRatePaise:rate,active:{type:'boolean'}})}},async req=>{
+    const {rows}=await pool.query('SELECT * FROM public.owner_update_spot($1,$2,$3,$4)',[req.actor,req.params.id,req.body.hourlyRatePaise,req.body.active]);
+    return rows[0];
+  });
   return app;
 }

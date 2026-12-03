@@ -177,3 +177,19 @@ test('pass view is served with restricted content policy',async t=>{
  assert.match(page.body,/Digital parking pass/);
  assert.equal((await app.inject({url:'/pass-view.js'})).statusCode,200);
 });
+
+test('owner inventory is isolated and new listings start inactive',async t=>{
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();});
+ const created=await app.inject({method:'POST',url:'/v1/owner/spots',headers:headers(A),payload:{name:'Owner fixture',area:'Bengaluru',vehicle:'Car',hourlyRatePaise:5000}});
+ assert.equal(created.statusCode,201);
+ const spot=created.json();assert.equal(spot.active,false);assert.equal(spot.owner_id,A);
+ const update=actor=>app.inject({method:'PUT',url:'/v1/owner/spots/'+spot.id,headers:headers(actor),payload:{hourlyRatePaise:6000,active:true}});
+ assert.equal((await update(B)).statusCode,409);
+ assert.equal((await update(A)).json().hourly_rate_paise,6000);
+ const list=actor=>app.inject({url:'/v1/owner/spots',headers:headers(actor)});
+ assert.ok((await list(A)).json().spots.some(s=>s.id===spot.id));
+ assert.ok(!(await list(B)).json().spots.some(s=>s.id===spot.id));
+ assert.equal((await app.inject({url:'/v1/owner/spots'})).statusCode,401);
+});

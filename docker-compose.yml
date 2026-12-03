@@ -25,5 +25,6 @@ services:
       - ./db/009_attendance.sql:/docker-entrypoint-initdb.d/009_attendance.sql:ro
       - ./db/010_passes.sql:/docker-entrypoint-initdb.d/010_passes.sql:ro
       - ./db/011_checkout.sql:/docker-entrypoint-initdb.d/011_checkout.sql:ro
+      - ./db/012_owner_inventory.sql:/docker-entrypoint-initdb.d/012_owner_inventory.sql:ro
 volumes:
   parkin_postgres_data:
