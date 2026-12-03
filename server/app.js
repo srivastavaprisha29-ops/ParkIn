@@ -1,3 +1,4 @@
+import {randomBytes,createHash} from 'node:crypto';
 import Fastify from 'fastify';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 const uuid = {type:'string',pattern:'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'};
@@ -70,6 +71,18 @@ export function buildApp({pool,verifyToken}) {
   });
   app.post('/v1/operator/bookings/:id/attendance',{preHandler:auth,schema:{params:object({id:uuid}),body:object({decision:{type:'string',enum:['checked_in','no_show']}})}},async req=>{
     const {rows}=await pool.query('SELECT public.record_attendance($1,$2,$3) AS event',[req.params.id,req.actor,req.body.decision]);
+    return rows[0].event;
+  });
+  const hashPass=token=>createHash('sha256').update(token).digest('hex');
+  app.post('/v1/bookings/:id/pass',{preHandler:auth,schema:{params:object({id:uuid})}},async(req,reply)=>{
+    const token=randomBytes(32).toString('base64url');
+    const {rows}=await pool.query('SELECT public.issue_pass($1,$2,$3) AS expires_at',[req.params.id,req.actor,hashPass(token)]);
+    return reply.header('Cache-Control','no-store').send({token,expiresAt:rows[0].expires_at});
+  });
+  app.post('/v1/operator/pass/redeem',{preHandler:auth,schema:{body:object({token:{type:'string',pattern:'^[A-Za-z0-9_-]{43}
+}
+}})}},async req=>{
+    const {rows}=await pool.query('SELECT public.redeem_pass($1,$2) AS event',[hashPass(req.body.token),req.actor]);
     return rows[0].event;
   });
   return app;
