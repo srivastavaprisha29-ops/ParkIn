@@ -216,3 +216,20 @@ test('facility capacity and hours are owner scoped',async t=>{
  assert.ok(!(await call(B,'GET','/v1/owner/facilities')).json().facilities.some(f=>f.id===id));
  await assert.rejects(apiPool.query('SELECT * FROM facilities'),{code:'42501'});
 });
+
+test('facility schedule blocks discovery and reservations outside IST hours',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Schedule fixture','Demo address') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Schedule bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '2 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
+ const start=new Date(d.start), early=new Date(start.getTime()-3600000);
+ await pool.query("INSERT INTO facility_hours SELECT $1,extract(isodow FROM $2::timestamptz AT TIME ZONE 'Asia/Kolkata'),480,600",[f.id,start]);
+ const available=async at=>(await app.inject({url:'/v1/spots?start='+encodeURIComponent(at.toISOString())+'&hours=1',headers:headers(B)})).json().spots.some(x=>x.id===s.id);
+ assert.equal(await available(early),false);assert.equal(await available(start),true);
+ const reserve=at=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(B),'idempotency-key':randomUUID()},payload:{spotId:s.id,start:at.toISOString(),hours:1}});
+ assert.equal((await reserve(early)).statusCode,409);
+ assert.equal((await reserve(start)).statusCode,201);
+});
