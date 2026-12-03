@@ -1,7 +1,7 @@
 const samples = [
-  { name: "Metro-side covered bay", area: "Indiranagar", vehicle: "Car", price: 50 },
-  { name: "Market side parking", area: "Koramangala", vehicle: "Two-wheeler", price: 20 },
-  { name: "Office district bay", area: "Whitefield", vehicle: "Car", price: 70 },
+  { name: "Metro-side covered bay", area: "Indiranagar", vehicle: "Car", price: 50, amenities: ["covered","security"] },
+  { name: "Market side parking", area: "Koramangala", vehicle: "Two-wheeler", price: 20, amenities: [] },
+  { name: "Office district bay", area: "Whitefield", vehicle: "Car", price: 70, amenities: ["ev","accessible"] },
 ];
 
 const storageKey = "parkin.listings.v1";
@@ -169,6 +169,20 @@ function announceReservation(message) {
   reservationFeedback.focus();
 }
 
+const favoritesKey = "parkin.favorites.v1";
+const amenityNames = {covered:"Covered",ev:"EV charging",accessible:"Accessible",security:"Security"};
+function amenitiesFor(spot) {
+ return Array.isArray(spot.amenities) ? spot.amenities.filter(a=>Object.hasOwn(amenityNames,a)) : [];
+}
+function favorites() { return new Set(loadEntries(favoritesKey,x=>typeof x==="string")); }
+function toggleFavorite(spot) {
+ const saved=favorites(), key=spotKey(spot);
+ if(saved.has(key)) saved.delete(key); else saved.add(key);
+ try { localStorage.setItem(favoritesKey,JSON.stringify([...saved])); render(); 
+ const target=[...results.querySelectorAll('button[data-favorite]')].find(b=>b.dataset.favorite===key);
+ (target || filters.elements.namedItem("favorites")).focus();
+ } catch { count.textContent="Could not save favorite."; }
+}
 function makeCard(spot, source, slot) {
   const card = document.createElement("article");
   const title = document.createElement("h3");
@@ -184,7 +198,15 @@ function makeCard(spot, source, slot) {
   reserve.textContent = "Reserve (demo)";
   reserve.setAttribute("aria-label", "Reserve " + spot.name + " (demo)");
   reserve.addEventListener("click", () => selectSpot(spot, slot));
-  card.append(title, detail, rate, label, reserve);
+  const amenities=document.createElement("p");
+  amenities.textContent=amenitiesFor(spot).map(a=>amenityNames[a]).join(" · ") || "Amenities not specified";
+  const favorite=document.createElement("button");
+  favorite.type="button"; favorite.dataset.favorite=spotKey(spot);
+  favorite.textContent="Favorite";
+  favorite.setAttribute("aria-label","Favorite "+spot.name);
+  favorite.setAttribute("aria-pressed",String(favorites().has(spotKey(spot))));
+  favorite.addEventListener("click",()=>toggleFavorite(spot));
+  card.append(title, detail, rate, label, amenities, reserve, favorite);
   return card;
 }
 
@@ -208,12 +230,19 @@ function render() {
     ...loadListings().map(spot => ({ spot, source: "Saved on this device" })),
     ...samples.map(spot => ({ spot, source: "Sample listing" })),
   ];
+  const saved=favorites();
   const matches = entries.filter(({ spot }) =>
     (spot.name + " " + spot.area).toLowerCase().includes(query)
     && (!vehicle || spot.vehicle === vehicle)
+    && (!values.get("amenity") || amenitiesFor(spot).includes(values.get("amenity")))
+    && (!values.has("favorites") || saved.has(spotKey(spot)))
     && (max === "" || spot.price <= Number(max))
     && (!slot || !hasOverlap(bookings, spot, slot.start, slot.hours))
   );
+  const sort=values.get("sort");
+  if(sort==="price-asc") matches.sort((a,b)=>a.spot.price-b.spot.price);
+  if(sort==="price-desc") matches.sort((a,b)=>b.spot.price-a.spot.price);
+  if(sort==="name") matches.sort((a,b)=>a.spot.name.localeCompare(b.spot.name));
   results.replaceChildren(...matches.map(({ spot, source }) => makeCard(spot, source, slot)));
   count.textContent = matches.length
     ? matches.length + (matches.length === 1 ? " spot" : " spots") + (slot ? " available" : " found")
@@ -231,6 +260,7 @@ listing.addEventListener("submit", event => {
     area: values.get("area").trim(),
     vehicle: values.get("vehicle"),
     price: Number(values.get("price")),
+    amenities: values.getAll("amenities").filter(a=>Object.hasOwn(amenityNames,a)),
   };
   if (!isValidSpot(spot)) {
     feedback.textContent = "Enter a listing name, neighbourhood and valid hourly rate.";
@@ -284,7 +314,7 @@ reservation.addEventListener("submit", async event => {
   }
 });
 window.addEventListener("storage", event => {
-  if (event.key === storageKey || event.key === reservationKey || event.key === null) render();
+  if (event.key === favoritesKey || event.key === storageKey || event.key === reservationKey || event.key === null) render();
   if (event.key === reservationKey || event.key === null) {
     renderReservations();
     updateQuote();
