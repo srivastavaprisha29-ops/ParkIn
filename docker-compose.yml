@@ -28,5 +28,6 @@ services:
       - ./db/012_owner_inventory.sql:/docker-entrypoint-initdb.d/012_owner_inventory.sql:ro
       - ./db/013_facilities.sql:/docker-entrypoint-initdb.d/013_facilities.sql:ro
       - ./db/014_schedule.sql:/docker-entrypoint-initdb.d/014_schedule.sql:ro
+      - ./db/015_closures.sql:/docker-entrypoint-initdb.d/015_closures.sql:ro
 volumes:
   parkin_postgres_data:
