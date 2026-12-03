@@ -83,5 +83,9 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT public.redeem_pass($1,$2) AS event',[hashPass(req.body.token),req.actor]);
     return rows[0].event;
   });
+  app.delete('/v1/bookings/:id/pass',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>{
+    await pool.query('SELECT public.revoke_pass($1,$2)',[req.params.id,req.actor]);
+    return {revoked:true};
+  });
   return app;
 }
