@@ -19,5 +19,6 @@ services:
       - ./db/002_idempotency.sql:/docker-entrypoint-initdb.d/002_idempotency.sql:ro
       - ./db/003_api_role.sql:/docker-entrypoint-initdb.d/003_api_role.sql:ro
       - ./db/004_lifecycle.sql:/docker-entrypoint-initdb.d/004_lifecycle.sql:ro
+      - ./db/005_extension_retries.sql:/docker-entrypoint-initdb.d/005_extension_retries.sql:ro
 volumes:
   parkin_postgres_data:
