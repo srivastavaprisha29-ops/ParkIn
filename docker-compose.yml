@@ -16,5 +16,6 @@ services:
     volumes:
       - parkin_postgres_data:/var/lib/postgresql/data
       - ./db/001_inventory.sql:/docker-entrypoint-initdb.d/001_inventory.sql:ro
+      - ./db/002_idempotency.sql:/docker-entrypoint-initdb.d/002_idempotency.sql:ro
 volumes:
   parkin_postgres_data:
