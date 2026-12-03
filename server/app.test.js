@@ -126,7 +126,16 @@ test('parking passes rotate and redeem only once by owner',async t=>{
  const redeem=(actor,token)=>app.inject({method:'POST',url:'/v1/operator/pass/redeem',headers:headers(actor),payload:{token}});
  assert.equal((await redeem(A,first.json().token)).statusCode,409);
  assert.equal((await redeem(B,second.json().token)).statusCode,409);
- const results=await Promise.all(Array.from({length:10},()=>redeem(A,second.json().token)));
+ const revoke=actor=>app.inject({method:'DELETE',url:'/v1/bookings/'+b.id+'/pass',headers:headers(actor)});
+ assert.equal((await revoke(A)).statusCode,409);
+ assert.equal((await revoke(B)).statusCode,200);
+ assert.equal((await revoke(B)).statusCode,200);
+ assert.equal((await redeem(A,second.json().token)).statusCode,409);
+ const expired=await issue(B);
+ await pool.query("UPDATE parking_passes SET expires_at=now()-interval '1 second' WHERE booking_id=$1",[b.id]);
+ assert.equal((await redeem(A,expired.json().token)).statusCode,409);
+ const fresh=await issue(B);
+ const results=await Promise.all(Array.from({length:10},()=>redeem(A,fresh.json().token)));
  assert.equal(results.filter(x=>x.statusCode===200).length,1);
  assert.equal(results.filter(x=>x.statusCode===409).length,9);
  assert.equal((await issue(B)).statusCode,409);
