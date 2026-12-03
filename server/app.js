@@ -68,5 +68,9 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT * FROM public.confirm_hold($1,$2)',[req.params.id,req.actor]);
     return rows[0];
   });
+  app.post('/v1/operator/bookings/:id/attendance',{preHandler:auth,schema:{params:object({id:uuid}),body:object({decision:{type:'string',enum:['checked_in','no_show']}})}},async req=>{
+    const {rows}=await pool.query('SELECT public.record_attendance($1,$2,$3) AS event',[req.params.id,req.actor,req.body.decision]);
+    return rows[0].event;
+  });
   return app;
 }
