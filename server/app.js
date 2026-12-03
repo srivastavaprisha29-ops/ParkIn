@@ -43,7 +43,9 @@ export function buildApp({pool,verifyToken}) {
   });
   app.post('/v1/bookings',{preHandler:auth,schema:{body:object({spotId:uuid,...slot})}},async(req,reply)=>{
     const {spotId,start,hours}=req.body;
-    const {rows}=await pool.query('SELECT * FROM reserve_spot($1,$2,$3,$4)',[spotId,req.actor,start,hours]);
+    const key=req.headers['idempotency-key'];
+    if(typeof key !== 'string' || !new RegExp(uuid.pattern).test(key)) return reply.code(400).send({error:'idempotency_key_required'});
+    const {rows}=await pool.query('SELECT * FROM reserve_once($1,$2,$3,$4,$5)',[spotId,req.actor,start,hours,key]);
     return reply.code(201).send(rows[0]);
   });
   app.get('/v1/bookings',{preHandler:auth},async req=>{
