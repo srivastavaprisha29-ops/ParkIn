@@ -1,3 +1,4 @@
+import {ownerView,ownerViewScript} from './owner-view.js';
 import {operatorView,operatorViewScript} from './operator-view.js';
 import {parkingPassQr} from './pass-qr.js';
 import {passView,passViewScript} from './pass-view.js';
@@ -181,5 +182,7 @@ export function buildApp({pool,verifyToken}) {
     }
     return report;
   });
+  app.get('/owner',async(req,reply)=>reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").header('Referrer-Policy','no-referrer').type('text/html').send(ownerView()));
+  app.get('/owner-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(ownerViewScript));
   return app;
 }
