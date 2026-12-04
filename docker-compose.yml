@@ -37,5 +37,6 @@ services:
       - ./db/021_owner_applications.sql:/docker-entrypoint-initdb.d/021_owner_applications.sql:ro
       - ./db/022_listing_moderation.sql:/docker-entrypoint-initdb.d/022_listing_moderation.sql:ro
       - ./db/023_support.sql:/docker-entrypoint-initdb.d/023_support.sql:ro
+      - ./db/024_audit_explorer.sql:/docker-entrypoint-initdb.d/024_audit_explorer.sql:ro
 volumes:
   parkin_postgres_data:
