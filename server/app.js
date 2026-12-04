@@ -201,5 +201,11 @@ export function buildApp({pool,verifyToken}) {
       return reply.header('Cache-Control','no-store').send(rows[0].account);
     }catch(e){if(e.code==='42501')return reply.code(403).send({error:'forbidden'});throw e;}
   });
+  app.post('/v1/owner-applications',{preHandler:auth,schema:{body:object({businessName:{type:'string',minLength:1,maxLength:120},description:{type:'string',minLength:1,maxLength:1000}})}},async(req,reply)=>{
+    try{const {rows}=await pool.query('SELECT public.submit_owner_application($1,$2,$3) AS application',[req.actor,req.body.businessName,req.body.description]);return reply.code(201).send(rows[0].application);}catch(e){if(e.code==='42501')return reply.code(403).send({error:'forbidden'});throw e;}
+  });
+  app.get('/v1/owner-applications',{preHandler:auth},async req=>({applications:(await pool.query('SELECT * FROM public.my_owner_applications($1)',[req.actor])).rows}));
+  app.get('/v1/admin/owner-applications',{preHandler:auth},async req=>({applications:(await pool.query('SELECT * FROM public.admin_owner_queue($1)',[req.actor])).rows}));
+  app.post('/v1/admin/owner-applications/:id/review',{preHandler:auth,schema:{params:object({id:uuid}),body:object({approve:{type:'boolean'},reason:{type:'string',minLength:1,maxLength:500}})}},async req=>(await pool.query('SELECT public.review_owner_application($1,$2,$3,$4) AS application',[req.actor,req.params.id,req.body.approve,req.body.reason])).rows[0].application);
   return app;
 }
