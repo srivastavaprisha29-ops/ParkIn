@@ -224,5 +224,11 @@ export function buildApp({pool,verifyToken}) {
     if(q.format==='ndjson'){if(next)reply.header('X-Next-Cursor',next);return reply.type('application/x-ndjson').header('Content-Disposition','attachment; filename="parkin-audit.ndjson"').send(rows.map(x=>JSON.stringify(x)).join('\n')+(rows.length?'\n':''));}
     return {records:rows,nextCursor:next};
   });
+  app.get('/v1/admin/analytics',{preHandler:auth,schema:{querystring:object({from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'}},['from','to'])}},async(req,reply)=>{
+    const q=req.query;
+    if(Date.parse(q.to)<=Date.parse(q.from)||Date.parse(q.to)-Date.parse(q.from)>93*86400000)return reply.code(400).send({error:'invalid_range'});
+    reply.header('Cache-Control','no-store');
+    return (await pool.query('SELECT public.admin_platform_analytics($1,$2,$3) AS analytics',[req.actor,q.from,q.to])).rows[0].analytics;
+  });
   return app;
 }
