@@ -233,5 +233,9 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/admin',async(req,reply)=>reply.header('Cache-Control','no-store').header('Referrer-Policy','no-referrer').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('text/html').send(adminView));
   app.get('/admin-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(adminViewScript));
+  app.get('/v1/bookings/:id/cancellation-quote',{preHandler:auth,schema:{params:object({id:uuid})}},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    return (await pool.query('SELECT public.cancellation_quote($1,$2) AS quote',[req.params.id,req.actor])).rows[0].quote;
+  });
   return app;
 }
