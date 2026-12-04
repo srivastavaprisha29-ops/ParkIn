@@ -1,21 +1,21 @@
-export const ownerView=()=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ParkIn Owner Dashboard</title><style>body{font:16px system-ui;margin:24px auto;max-width:1100px;padding:16px}label{display:block;margin:8px 0}input,select,button{font:inherit;padding:8px;max-width:100%;box-sizing:border-box}input[type=password]{width:100%}section{border:1px solid #aaa;border-radius:8px;padding:16px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}article{padding:10px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}button{margin:4px}progress{width:100%}a{color:inherit}</style><h1>ParkIn owner dashboard</h1><p>Development access only. Booking values are not received payments.</p><label>Authorized access token<input id="auth" type="password" autocomplete="off"></label><label>From (IST)<input id="from" type="date"></label><label>Through (IST)<input id="to" type="date"></label><label>Facility<select id="facility"><option value="">All facilities</option></select></label><button id="load">Refresh dashboard</button><button id="export">Download booking value CSV</button><button id="clear">Clear session</button><a href="/operator">Entry and exit console</a><p id="status" role="status" aria-live="polite"></p><section><h2>Overview</h2><div class="grid" id="overview"></div></section><section><h2>Inventory</h2><div id="inventory"></div></section><section><h2>Facilities and operating hours</h2><div id="facilities"></div></section><section><h2>Reservations</h2><div id="reservations"></div><button id="previous">Previous page</button><button id="next">Next page</button></section><section><h2>Hourly occupancy</h2><div id="occupancy"></div></section><section><h2>Daily booking value</h2><div id="financial"></div></section><script src="/owner-view.js" defer></script></html>`;
+export const ownerView=()=>`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ParkIn Owner Dashboard</title><style>body{font:16px system-ui;margin:24px auto;max-width:1100px;padding:16px}label{display:block;margin:8px 0}input,select,button{font:inherit;padding:8px;max-width:100%;box-sizing:border-box}input[type=password]{width:100%}section{border:1px solid #aaa;border-radius:8px;padding:16px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}article{padding:10px;border-bottom:1px solid #aaa;overflow-wrap:anywhere}button{margin:4px}progress{width:100%}a{color:inherit}</style><h1>ParkIn owner dashboard</h1><p>Development access only. Booking values are not received payments.</p><label>Authorized access token<input id="auth" type="password" autocomplete="off"></label><label>From (IST)<input id="from" type="date"></label><label>Through (IST)<input id="to" type="date"></label><label>Facility<select id="facility"><option value="">All facilities</option></select></label><button id="load">Refresh dashboard</button><button id="export">Download booking value CSV</button><button id="clear">Clear session</button><a href="/operator">Entry and exit console</a><p id="status" role="status" aria-live="polite"></p><section><h2>Overview</h2><div class="grid" id="overview"></div></section><section><h2>Inventory</h2><div id="inventory"></div></section><section><h2>Facilities and operating hours</h2><div id="facilities"></div></section><section><h2>Manage inventory and facilities</h2><form id="manage"><label>Operation<select id="operation"><option value="createSpot">Create parking space</option><option value="updateSpot">Update price and activation</option><option value="createFacility">Create facility</option><option value="assign">Assign space to facility</option><option value="hours">Set operating hours</option><option value="closeDay">Close weekday</option><option value="closure">Schedule closure</option><option value="removeClosure">Remove future closure</option></select></label><div id="fields"></div><button>Apply change</button></form><button id="listClosures">List selected facility closures</button><div id="closures"></div></section><section><h2>Reservations</h2><div id="reservations"></div><button id="previous">Previous page</button><button id="next">Next page</button></section><section><h2>Hourly occupancy</h2><div id="occupancy"></div></section><section><h2>Daily booking value</h2><div id="financial"></div></section><script src="/owner-view.js" defer></script></html>`;
 export const ownerViewScript=String.raw`
 const el=id=>document.getElementById(id);
 const sections=['overview','inventory','facilities','reservations','occupancy','financial'];
 const money=p=>p==null?'Unavailable':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);
 const time=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
-let busy=false,offset=0;
+let busy=false,offset=0,ownedSpots=[],ownedFacilities=[];
 const today=new Date(Date.now()+19800000).toISOString().slice(0,10);
 el('from').value=today;el('to').value=today;
-function clear(){sections.forEach(id=>el(id).replaceChildren());el('facility').replaceChildren(new Option('All facilities',''));offset=0;}
+function clear(){ownedSpots=[];ownedFacilities=[];el('closures').replaceChildren();sections.forEach(id=>el(id).replaceChildren());el('facility').replaceChildren(new Option('All facilities',''));offset=0;buildFields();}
 function line(id,value){const a=document.createElement('article');a.textContent=value;el(id).append(a);}
 function render(id,items,fn){el(id).replaceChildren();if(!items.length)line(id,'No records');else items.forEach(x=>line(id,fn(x)));}
 function query(){const from=new Date(el('from').value+'T00:00:00+05:30'),to=new Date(new Date(el('to').value+'T00:00:00+05:30').getTime()+86400000);if(!Number.isFinite(+from)||!Number.isFinite(+to)||to<=from||to-from>31*86400000)throw Error('Choose a valid range of up to 31 days.');const q=new URLSearchParams({from:from.toISOString(),to:to.toISOString()});if(el('facility').value)q.set('facilityId',el('facility').value);return q;}
-async function request(path){const token=el('auth').value.trim();if(!token)throw Error('Enter an authorized access token.');const r=await fetch(path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(!r.ok)throw Error('Request failed ('+r.status+').');return r;}
+async function request(path,method='GET',body){const token=el('auth').value.trim();if(!token)throw Error('Enter an authorized access token.');const r=await fetch(path,{method,headers:{Authorization:'Bearer '+token,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)}),cache:'no-store'});if(!r.ok)throw Error('Request failed ('+r.status+').');return r;}
 async function json(path){return (await request(path)).json();}
 async function run(task){if(busy)return;busy=true;const controls=[...document.querySelectorAll('input,select,button')];controls.forEach(x=>x.disabled=true);el('status').textContent='Loading…';try{await task();}catch(e){sections.forEach(id=>el(id).replaceChildren());el('status').textContent=e.message;}finally{busy=false;controls.forEach(x=>x.disabled=false);}}
 async function load(){const q=query(),selected=el('facility').value;const [inventory,facilities,reservations,occupancy,financial]=await Promise.all([json('/v1/owner/spots'),json('/v1/owner/facilities'),json('/v1/owner/reservations?'+q+'&limit=25&offset='+offset),json('/v1/owner/occupancy?'+q),json('/v1/owner/booking-value?'+q)]);
-el('facility').replaceChildren(new Option('All facilities',''),...facilities.facilities.map(f=>new Option(f.name,f.id)));el('facility').value=selected;
+ownedSpots=inventory.spots;ownedFacilities=facilities.facilities;buildFields();el('facility').replaceChildren(new Option('All facilities',''),...facilities.facilities.map(f=>new Option(f.name,f.id)));el('facility').value=selected;
 render('inventory',inventory.spots.filter(s=>!selected||s.facility_id===selected),s=>s.name+' | '+s.area+' | '+money(s.hourly_rate_paise)+'/hour | '+(s.active?'Active':'Inactive'));
 render('facilities',facilities.facilities.filter(f=>!selected||f.id===selected),f=>f.name+' | '+f.address+' | Capacity: '+f.capacity+' | '+JSON.stringify(f.hours));
 render('reservations',reservations.reservations,b=>b.spot_name+' | '+time(b.starts_at)+' – '+time(b.ends_at)+' | '+b.lifecycle+' | '+money(b.total_paise));
@@ -30,4 +30,53 @@ el('load').addEventListener('click',()=>{offset=0;run(load);});
 el('previous').addEventListener('click',()=>{offset=Math.max(0,offset-25);run(load);});
 el('next').addEventListener('click',()=>{offset+=25;run(load);});
 el('export').addEventListener('click',()=>run(async()=>{const r=await request('/v1/owner/booking-value?'+query()+'&format=csv');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='booking-value.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);el('status').textContent='CSV prepared.';}));
+
+const definitions={
+ createSpot:[['name','Name'],['area','Area'],['vehicle','Vehicle','vehicle'],['rate','Hourly rate (paise)','number']],
+ updateSpot:[['spot','Parking space','spot'],['rate','Hourly rate (paise)','number'],['active','Activation','active']],
+ createFacility:[['name','Facility name'],['address','Address'],['amenities','Amenities (comma separated: covered, ev, accessible, security)','optional']],
+ assign:[['spot','Parking space','spot'],['facilityId','Facility','facility']],
+ hours:[['facilityId','Facility','facility'],['weekday','ISO weekday (1–7)','number'],['open','Opening minute (0–1439)','number'],['close','Closing minute (1–1440)','number']],
+ closeDay:[['facilityId','Facility','facility'],['weekday','ISO weekday (1–7)','number']],
+ closure:[['facilityId','Facility','facility'],['start','Start (IST)','datetime-local'],['end','End (IST)','datetime-local'],['reason','Reason']],
+ removeClosure:[['facilityId','Facility','facility'],['closureId','Closure UUID']]
+};
+function buildFields(){
+ const root=el('fields');root.replaceChildren();
+ for(const [key,label,type] of definitions[el('operation').value]){
+  const l=document.createElement('label');l.textContent=label;
+  const choices={spot:ownedSpots.map(s=>[s.id,s.name]),facility:ownedFacilities.map(f=>[f.id,f.name]),vehicle:[['Car','Car'],['Two-wheeler','Two-wheeler']],active:[['true','Active'],['false','Inactive']]};
+  const input=document.createElement(choices[type]?'select':'input');input.name=key;input.required=type!=='optional';
+  if(choices[type]){input.append(new Option('Select…',''),...choices[type].map(([v,n])=>new Option(n,v)));}else{input.type=type==='optional'?'text':type||'text';if(type==='number'){input.min='0';input.step='1';}}
+  l.append(input);root.append(l);
+ }
+}
+el('operation').addEventListener('change',buildFields);buildFields();
+el('manage').addEventListener('submit',e=>{
+ e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const op=el('operation').value;
+ if(!confirm('Apply this change?'))return;
+ run(async()=>{
+  let path,method='POST',body;const spot=encodeURIComponent(v.spot||''),fac=encodeURIComponent(v.facilityId||'');
+  switch(op){
+   case 'createSpot':path='/v1/owner/spots';body={name:v.name,area:v.area,vehicle:v.vehicle,hourlyRatePaise:Number(v.rate)};break;
+   case 'updateSpot':path='/v1/owner/spots/'+spot;method='PUT';body={hourlyRatePaise:Number(v.rate),active:v.active==='true'};break;
+   case 'createFacility':path='/v1/owner/facilities';body={name:v.name,address:v.address,amenities:v.amenities.split(',').map(x=>x.trim()).filter(Boolean)};break;
+   case 'assign':path='/v1/owner/spots/'+spot+'/facility';method='PUT';body={facilityId:v.facilityId};break;
+   case 'hours':path='/v1/owner/facilities/'+fac+'/hours';method='PUT';body={weekday:Number(v.weekday),opensMinute:Number(v.open),closesMinute:Number(v.close)};break;
+   case 'closeDay':path='/v1/owner/facilities/'+fac+'/hours/'+encodeURIComponent(v.weekday);method='DELETE';break;
+   case 'closure':path='/v1/owner/facilities/'+fac+'/closures';body={start:new Date(v.start+'+05:30').toISOString(),end:new Date(v.end+'+05:30').toISOString(),reason:v.reason};break;
+   case 'removeClosure':path='/v1/owner/facilities/'+fac+'/closures/'+encodeURIComponent(v.closureId);method='DELETE';break;
+   default:throw Error('Unknown operation');
+  }
+  await request(path,method,body);
+  el('closures').replaceChildren();
+  try{await load();el('status').textContent='Change saved. Dashboard refreshed.';}catch{el('status').textContent='Change saved; refresh failed. Do not repeat the change blindly.';}
+ });
+});
+el('listClosures').addEventListener('click',()=>run(async()=>{
+ const id=el('facility').value;if(!id)throw Error('Select a facility first.');
+ const data=await json('/v1/owner/facilities/'+encodeURIComponent(id)+'/closures');
+ render('closures',data.closures,x=>x.id+' | '+time(x.starts_at)+' – '+time(x.ends_at)+' | '+x.reason);
+ el('status').textContent='Closures loaded.';
+}));
 `;
