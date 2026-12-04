@@ -324,3 +324,25 @@ test('operator console is served with no-store and external script',async t=>{
  assert.doesNotThrow(()=>new Function(script.body));
  assert.equal((await app.inject({method:'POST',url:'/v1/operator/pass/redeem',payload:{token:'a'.repeat(43)}})).statusCode,401);
 });
+
+test('occupancy separates reserved capacity and recorded attendance and isolates owners',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Occupancy fixture','Demo') RETURNING id",[A]);
+ await pool.query("INSERT INTO facility_hours SELECT $1,d,0,1440 FROM generate_series(1,7) d",[f.id]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Occupancy bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const start=new Date(Date.now()-60000),end=new Date(start.getTime()+3600000);
+ const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,$3,$4,5000) RETURNING id",[s.id,B,start,end]);
+ const url='/v1/owner/occupancy?'+new URLSearchParams({facilityId:f.id,from:start.toISOString(),to:end.toISOString()});
+ const get=async actor=>(await app.inject({url,headers:headers(actor)})).json();
+ let a=await get(A);
+ assert.equal(a.current.active_capacity,1);assert.equal(a.current.reserved_now,1);assert.equal(a.current.recorded_occupied_now,0);assert.equal(a.current.available_now,0);
+ await pool.query("SELECT public.record_attendance($1,$2,'checked_in')",[b.id,A]);
+ a=await get(A);assert.equal(a.current.recorded_occupied_now,1);
+ await pool.query("SELECT public.checkout_booking($1,$2)",[b.id,A]);
+ a=await get(A);assert.equal(a.current.recorded_occupied_now,0);assert.equal(a.period.completed_visits,1);
+ assert.equal((await get(B)).current.active_capacity,0);
+ assert.equal((await app.inject({url})).statusCode,401);
+});

@@ -161,5 +161,12 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/operator',async(req,reply)=>reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").header('Referrer-Policy','no-referrer').type('text/html').send(operatorView()));
   app.get('/operator-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(operatorViewScript));
+  app.get('/v1/owner/occupancy',{preHandler:auth,schema:{querystring:object({from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},facilityId:uuid},['from','to'])}},async(req,reply)=>{
+    const {from,to,facilityId}=req.query;
+    const span=Date.parse(to)-Date.parse(from);
+    if(!Number.isFinite(span)||span<=0||span>31*86400000)return reply.code(400).send({error:'invalid_date_range'});
+    const {rows}=await pool.query('SELECT public.owner_occupancy($1,$2,$3,$4) AS analytics',[req.actor,facilityId??null,from,to]);
+    return reply.header('Cache-Control','no-store').send(rows[0].analytics);
+  });
   return app;
 }
