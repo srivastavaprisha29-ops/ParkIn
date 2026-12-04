@@ -465,3 +465,20 @@ test('audit explorer restricts access, filters and paginates without write privi
  await assert.rejects(apiPool.query('DELETE FROM admin_audit'),{code:'42501'});
  await assert.rejects(apiPool.query('SELECT * FROM admin_audit'),{code:'42501'});
 });
+
+test('platform analytics is admin-only and separates booking value from payments',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),driver=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin')",[admin]);
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Analytics fixture','Demo','Car',5000,'approved') RETURNING id",[A])).rows[0];
+ const start=new Date('2099-01-01T05:00:00Z').toISOString();
+ const booked=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start,hours:2}});
+ assert.equal(booked.statusCode,201);
+ const url='/v1/admin/analytics?'+new URLSearchParams({from:'2099-01-01T00:00:00Z',to:'2099-01-02T00:00:00Z'});
+ assert.equal((await app.inject({url,headers:headers(driver)})).statusCode,403);
+ const res=await app.inject({url,headers:headers(admin)});assert.equal(res.statusCode,200);
+ const data=res.json();assert.equal(data.bookings.total,1);assert.equal(data.bookings.confirmed_booking_value_paise,10000);assert.equal(data.bookings.settled_revenue_paise,null);assert.equal(data.daily[0].bookings,1);
+ assert.equal((await app.inject({url:'/v1/admin/analytics?from=2099-01-02T00:00:00Z&to=2099-01-01T00:00:00Z',headers:headers(admin)})).statusCode,400);
+ await assert.rejects(apiPool.query('SELECT public.admin_platform_analytics($1,$2,$3)',[driver,'2099-01-01','2099-01-02']),{code:'42501'});
+});
