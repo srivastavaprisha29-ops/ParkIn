@@ -375,3 +375,21 @@ test('owner dashboard delivery uses restrictive headers and valid script',async 
  const page=await app.inject({url:'/owner'});assert.equal(page.statusCode,200);assert.equal(page.headers['cache-control'],'no-store');assert.ok(page.headers['content-security-policy'].includes("frame-ancestors 'none'"));assert.ok(page.body.includes('ParkIn owner dashboard'));
  const script=await app.inject({url:'/owner-view.js'});assert.equal(script.statusCode,200);assert.doesNotThrow(()=>new Function(script.body));
 });
+
+test('administrator registry prevents self promotion and audits account changes',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),target=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin')",[admin]);
+ const url='/v1/admin/accounts/'+target;
+ const change=(actor,role='owner')=>app.inject({method:'PUT',url,headers:headers(actor),payload:{role,suspended:false}});
+ assert.equal((await change(target)).statusCode,403);
+ assert.equal((await change(admin,'admin')).statusCode,400);
+ assert.equal((await change(admin)).statusCode,200);
+ assert.equal((await app.inject({url:'/v1/admin/access',headers:headers(target)})).statusCode,403);
+ assert.equal((await app.inject({url:'/v1/admin/access',headers:headers(admin)})).statusCode,200);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM admin_audit WHERE target_id=$1',[target])).rows[0].n,1);
+ await assert.rejects(apiPool.query('UPDATE account_roles SET role=\'admin\''),{code:'42501'});
+});
