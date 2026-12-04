@@ -168,5 +168,18 @@ export function buildApp({pool,verifyToken}) {
     const {rows}=await pool.query('SELECT public.owner_occupancy($1,$2,$3,$4) AS analytics',[req.actor,facilityId??null,from,to]);
     return reply.header('Cache-Control','no-store').send(rows[0].analytics);
   });
+  app.get('/v1/owner/booking-value',{preHandler:auth,schema:{querystring:object({from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},facilityId:uuid,format:{type:'string',enum:['json','csv'],default:'json'}},['from','to'])}},async(req,reply)=>{
+    const {from,to,facilityId,format}=req.query;
+    const span=Date.parse(to)-Date.parse(from);
+    if(!Number.isFinite(span)||span<=0||span>93*86400000)return reply.code(400).send({error:'invalid_date_range'});
+    const {rows}=await pool.query('SELECT public.owner_booking_value($1,$2,$3,$4) AS report',[req.actor,facilityId??null,from,to]);
+    const report=rows[0].report;
+    reply.header('Cache-Control','no-store');
+    if(format==='csv'){
+      const csv=['day_ist,booking_count,booking_value_paise_not_payments',...report.daily.map(d=>[d.day,d.booking_count,d.booking_value_paise].join(','))].join('\r\n');
+      return reply.header('Content-Disposition','attachment; filename="booking-value.csv"').type('text/csv; charset=utf-8').send(csv);
+    }
+    return report;
+  });
   return app;
 }
