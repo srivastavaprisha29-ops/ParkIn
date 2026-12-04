@@ -411,3 +411,22 @@ test('global account access rejects unapproved owners and suspended identities',
  assert.equal((await get('/v1/owner/spots')).statusCode,403);
  assert.equal((await app.inject({method:'POST',url:'/v1/operator/pass/redeem',headers:headers(actor),payload:{token:'a'.repeat(43)}})).statusCode,403);
 });
+
+test('owner applications are private and approval activates owner access',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),actor=randomUUID(),other=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin')",[admin]);
+ const call=(who,method,url,payload)=>app.inject({method,url,headers:headers(who),...(payload?{payload}:{})});
+ const submit=()=>call(actor,'POST','/v1/owner-applications',{businessName:'Test parking',description:'Demo application'});
+ const a=await submit();assert.equal(a.statusCode,201);assert.equal((await submit()).statusCode,409);
+ assert.equal((await call(other,'GET','/v1/owner-applications')).json().applications.length,0);
+ assert.equal((await call(actor,'GET','/v1/owner/spots')).statusCode,403);
+ const url='/v1/admin/owner-applications/'+a.json().id+'/review';
+ assert.equal((await call(actor,'POST',url,{approve:true,reason:'Test'})).statusCode,403);
+ assert.equal((await call(admin,'GET','/v1/admin/owner-applications')).statusCode,200);
+ const results=await Promise.all([call(admin,'POST',url,{approve:true,reason:'Reviewed'}),call(admin,'POST',url,{approve:true,reason:'Reviewed'})]);
+ assert.deepEqual(results.map(x=>x.statusCode).sort(),[200,409]);
+ assert.equal((await call(actor,'GET','/v1/owner/spots')).statusCode,200);
+ await assert.rejects(apiPool.query('SELECT * FROM owner_applications'),{code:'42501'});
+});
