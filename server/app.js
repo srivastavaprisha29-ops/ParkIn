@@ -184,5 +184,16 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/owner',async(req,reply)=>reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").header('Referrer-Policy','no-referrer').type('text/html').send(ownerView()));
   app.get('/owner-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(ownerViewScript));
+  app.get('/v1/admin/access',{preHandler:auth},async(req,reply)=>{
+    const {rows}=await pool.query('SELECT public.account_access($1) AS access',[req.actor]);
+    if(rows[0].access.role!=='admin'||rows[0].access.suspended)return reply.code(403).send({error:'forbidden'});
+    return reply.header('Cache-Control','no-store').send(rows[0].access);
+  });
+  app.put('/v1/admin/accounts/:id',{preHandler:auth,schema:{params:object({id:uuid}),body:object({role:{type:'string',enum:['driver','owner']},suspended:{type:'boolean'}})}},async(req,reply)=>{
+    try{
+      const {rows}=await pool.query('SELECT public.admin_set_account($1,$2,$3,$4) AS account',[req.actor,req.params.id,req.body.role,req.body.suspended]);
+      return reply.header('Cache-Control','no-store').send(rows[0].account);
+    }catch(e){if(e.code==='42501')return reply.code(403).send({error:'forbidden'});throw e;}
+  });
   return app;
 }
