@@ -430,3 +430,21 @@ test('owner applications are private and approval activates owner access',async 
  assert.equal((await call(actor,'GET','/v1/owner/spots')).statusCode,200);
  await assert.rejects(apiPool.query('SELECT * FROM owner_applications'),{code:'42501'});
 });
+
+test('pending and suspended listings are excluded from booking',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),owner=randomUUID(),driver=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin'),($2,'owner')",[admin,owner]);
+ const s=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Moderation test','Demo','Car',5000) RETURNING id",[owner])).rows[0];
+ const start=new Date(Date.now()+86400000).toISOString();
+ const book=()=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:s.id,start,hours:1}});
+ const moderate=(actor,status)=>app.inject({method:'PUT',url:'/v1/admin/listings/'+s.id,headers:headers(actor),payload:{kind:'spot',status,reason:'Test review'}});
+ assert.equal((await book()).statusCode,409);
+ assert.equal((await moderate(owner,'approved')).statusCode,403);
+ assert.equal((await moderate(admin,'approved')).statusCode,200);
+ assert.equal((await book()).statusCode,201);
+ assert.equal((await moderate(admin,'suspended')).statusCode,200);
+ assert.equal((await pool.query('SELECT public.listing_eligible($1) AS eligible',[s.id])).rows[0].eligible,false);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status='reserved'",[s.id])).rows[0].n,1);
+});
