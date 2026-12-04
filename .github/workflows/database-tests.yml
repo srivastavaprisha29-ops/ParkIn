@@ -45,4 +45,5 @@ jobs:
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/019_booking_value.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/020_admin_authorization.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/021_owner_applications.sql
+      - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/022_listing_moderation.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_inventory.sql
