@@ -482,3 +482,24 @@ test('platform analytics is admin-only and separates booking value from payments
  assert.equal((await app.inject({url:'/v1/admin/analytics?from=2099-01-02T00:00:00Z&to=2099-01-01T00:00:00Z',headers:headers(admin)})).statusCode,400);
  await assert.rejects(apiPool.query('SELECT public.admin_platform_analytics($1,$2,$3)',[driver,'2099-01-01','2099-01-02']),{code:'42501'});
 });
+
+test('support privacy, duplicate prevention and resolution',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),driver=randomUUID(),other=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin')",[admin]);
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Support fixture','Demo','Car',5000,'approved') RETURNING id",[A])).rows[0];
+ const b=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start:new Date(Date.now()+86400000).toISOString(),hours:1}});assert.equal(b.statusCode,201);
+ const call=(actor,method,url,payload)=>app.inject({method,url,headers:headers(actor),...(payload?{payload}:{})});
+ const payload={bookingId:b.json().id,category:'access',message:'Cannot enter'};
+ assert.equal((await call(other,'POST','/v1/support',payload)).statusCode,409);
+ const created=await call(driver,'POST','/v1/support',payload);assert.equal(created.statusCode,201);
+ const id=created.json().id,path='/v1/support/'+id+'/messages';
+ assert.equal((await call(driver,'POST','/v1/support',payload)).statusCode,409);
+ assert.equal((await call(other,'GET',path)).statusCode,409);
+ assert.equal((await call(other,'GET','/v1/admin/support')).statusCode,403);
+ assert.equal((await call(admin,'POST','/v1/admin/support/'+id+'/review',{message:'Resolved',status:'resolved'})).statusCode,200);
+ assert.equal((await call(driver,'GET',path)).json().messages.length,2);
+ assert.equal((await call(driver,'POST',path,{message:'late reply'})).statusCode,409);
+ await assert.rejects(apiPool.query('SELECT * FROM support_messages'),{code:'42501'});
+});
