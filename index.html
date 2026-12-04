@@ -22,6 +22,9 @@
     <form id="filters" class="fields">
       <label>Neighbourhood or listing<input name="query" type="search" placeholder="e.g. Indiranagar"></label>
       <label>Vehicle<select name="vehicle"><option value="">Any vehicle</option><option>Car</option><option>Two-wheeler</option></select></label>
+      <label>Sort by<select name="sort"><option value="">Default</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="name">Name</option></select></label>
+      <label>Amenity<select name="amenity"><option value="">Any amenity</option><option value="covered">Covered</option><option value="ev">EV charging</option><option value="accessible">Accessible</option><option value="security">Security</option></select></label>
+      <label><input type="checkbox" name="favorites"> Saved favorites only</label>
       <label>Maximum ₹ per hour<input name="max" type="number" min="0" step="1" placeholder="Any price"></label>
       <label>Filter by arrival (IST)<input name="arrival" type="datetime-local" aria-describedby="availability-note"></label>
       <label>Parking duration<select name="hours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option></select></label>
@@ -58,6 +61,11 @@
         <label>Vehicle<select name="vehicle"><option>Car</option><option>Two-wheeler</option></select></label>
         <label>Hourly rate (₹)<input name="price" type="number" min="0" max="10000" step="1" required></label>
       </div>
+      <fieldset><legend>Self-reported amenities (demo)</legend>
+      <label><input type="checkbox" name="amenities" value="covered"> Covered</label>
+      <label><input type="checkbox" name="amenities" value="ev"> EV charging</label>
+      <label><input type="checkbox" name="amenities" value="accessible"> Accessible</label>
+      <label><input type="checkbox" name="amenities" value="security"> Security</label></fieldset>
       <button type="submit">Add listing</button>
     </form>
     <p id="feedback" role="status"></p>
