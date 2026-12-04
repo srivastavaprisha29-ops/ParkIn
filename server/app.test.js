@@ -346,3 +346,26 @@ test('occupancy separates reserved capacity and recorded attendance and isolates
  assert.equal((await get(B)).current.active_capacity,0);
  assert.equal((await app.inject({url})).statusCode,401);
 });
+
+test('booking value excludes holds and cancelled bookings and never claims settlement',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Value fixture','Demo') RETURNING id",[A]);
+ await pool.query("INSERT INTO facility_hours SELECT $1,d,0,1440 FROM generate_series(1,7) d",[f.id]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Value bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '5 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
+ const at=h=>new Date(new Date(d.start).getTime()+h*3600000).toISOString();
+ const reserve=(h,hold=false)=>app.inject({method:'POST',url:hold?'/v1/holds':'/v1/bookings',headers:{...headers(B),'idempotency-key':randomUUID()},payload:{spotId:s.id,start:at(h),hours:1}});
+ assert.equal((await reserve(0)).statusCode,201);
+ const cancelled=await reserve(1);assert.equal(cancelled.statusCode,201);
+ assert.equal((await app.inject({method:'POST',url:'/v1/bookings/'+cancelled.json().id+'/cancel',headers:headers(B)})).statusCode,200);
+ assert.equal((await reserve(2,true)).statusCode,201);
+ const url='/v1/owner/booking-value?'+new URLSearchParams({facilityId:f.id,from:at(0),to:at(4)});
+ const result=await app.inject({url,headers:headers(A)});assert.equal(result.statusCode,200);
+ const report=result.json();assert.equal(report.summary.booking_value_paise,5000);assert.equal(report.summary.cancelled_value_paise,5000);assert.equal(report.summary.booking_count,1);assert.equal(report.summary.settled_revenue_paise,null);
+ assert.equal((await app.inject({url,headers:headers(B)})).json().summary.booking_value_paise,0);
+ const csv=await app.inject({url:url+'&format=csv',headers:headers(A)});assert.equal(csv.statusCode,200);assert.ok(csv.body.includes('booking_value_paise_not_payments'));assert.ok(csv.body.includes(',1,5000'));
+ assert.equal((await app.inject({url})).statusCode,401);
+});
