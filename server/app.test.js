@@ -369,3 +369,9 @@ test('booking value excludes holds and cancelled bookings and never claims settl
  const csv=await app.inject({url:url+'&format=csv',headers:headers(A)});assert.equal(csv.statusCode,200);assert.ok(csv.body.includes('booking_value_paise_not_payments'));assert.ok(csv.body.includes(',1,5000'));
  assert.equal((await app.inject({url})).statusCode,401);
 });
+
+test('owner dashboard delivery uses restrictive headers and valid script',async t=>{
+ const app=buildApp({pool:{},verifyToken:async()=>null});t.after(()=>app.close());
+ const page=await app.inject({url:'/owner'});assert.equal(page.statusCode,200);assert.equal(page.headers['cache-control'],'no-store');assert.ok(page.headers['content-security-policy'].includes("frame-ancestors 'none'"));assert.ok(page.body.includes('ParkIn owner dashboard'));
+ const script=await app.inject({url:'/owner-view.js'});assert.equal(script.statusCode,200);assert.doesNotThrow(()=>new Function(script.body));
+});
