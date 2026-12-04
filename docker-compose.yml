@@ -39,5 +39,6 @@ services:
       - ./db/023_support.sql:/docker-entrypoint-initdb.d/023_support.sql:ro
       - ./db/024_audit_explorer.sql:/docker-entrypoint-initdb.d/024_audit_explorer.sql:ro
       - ./db/025_platform_analytics.sql:/docker-entrypoint-initdb.d/025_platform_analytics.sql:ro
+      - ./db/026_cancellation_audit.sql:/docker-entrypoint-initdb.d/026_cancellation_audit.sql:ro
 volumes:
   parkin_postgres_data:

@@ -503,3 +503,17 @@ test('support privacy, duplicate prevention and resolution',async t=>{
  assert.equal((await call(driver,'POST',path,{message:'late reply'})).statusCode,409);
  await assert.rejects(apiPool.query('SELECT * FROM support_messages'),{code:'42501'});
 });
+
+test('cancellation quote and audit are owner isolated and retry safe',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const driver=randomUUID(),other=randomUUID();
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Cancellation fixture','Demo','Car',5000,'approved') RETURNING id",[A])).rows[0];
+ const b=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start:new Date(Date.now()+1800000).toISOString(),hours:1}});assert.equal(b.statusCode,201);
+ const id=b.json().id,path='/v1/bookings/'+id;
+ assert.equal((await app.inject({url:path+'/cancellation-quote',headers:headers(other)})).statusCode,409);
+ const q=await app.inject({url:path+'/cancellation-quote',headers:headers(driver)});assert.equal(q.statusCode,200);assert.equal(q.json().feePaise,1250);
+ for(let i=0;i<2;i++)assert.equal((await app.inject({method:'POST',url:path+'/cancel',headers:headers(driver)})).statusCode,200);
+ const a=(await pool.query('SELECT * FROM cancellation_audit WHERE booking_id=$1',[id])).rows;assert.equal(a.length,1);assert.equal(a[0].refund_quote_paise,3750);
+ await assert.rejects(apiPool.query('SELECT * FROM cancellation_audit'),{code:'42501'});
+});
