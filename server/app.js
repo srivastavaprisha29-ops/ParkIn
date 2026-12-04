@@ -1,3 +1,4 @@
+import {adminView,adminViewScript} from './admin-view.js';
 import {ownerView,ownerViewScript} from './owner-view.js';
 import {operatorView,operatorViewScript} from './operator-view.js';
 import {parkingPassQr} from './pass-qr.js';
@@ -230,5 +231,7 @@ export function buildApp({pool,verifyToken}) {
     reply.header('Cache-Control','no-store');
     return (await pool.query('SELECT public.admin_platform_analytics($1,$2,$3) AS analytics',[req.actor,q.from,q.to])).rows[0].analytics;
   });
+  app.get('/admin',async(req,reply)=>reply.header('Cache-Control','no-store').header('Referrer-Policy','no-referrer').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('text/html').send(adminView));
+  app.get('/admin-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(adminViewScript));
   return app;
 }
