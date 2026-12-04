@@ -2,8 +2,8 @@ BEGIN;
 DO $$
 DECLARE s uuid; d uuid := gen_random_uuid(); other_driver uuid := gen_random_uuid(); a bookings; t timestamptz := now()+interval '1 day';
 BEGIN
- INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise)
- VALUES(gen_random_uuid(),'Test bay','Bengaluru','Car',5000) RETURNING id INTO s;
+ INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status)
+ VALUES(gen_random_uuid(),'Test bay','Bengaluru','Car',5000,'approved') RETURNING id INTO s;
  a := reserve_spot(s,d,t,2);
  IF a.total_paise <> 10000 THEN RAISE EXCEPTION 'Wrong price'; END IF;
  BEGIN
