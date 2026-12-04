@@ -17,6 +17,7 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:12});
  assert.ok(process.env.API_DATABASE_URL,'Restricted API database URL required');
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL,max:12});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  for(const sql of ['SELECT * FROM bookings','DELETE FROM bookings','UPDATE parking_spots SET active=false','SELECT * FROM booking_requests','CREATE TABLE public.forbidden(id int)','SELECT reserve_spot(NULL,NULL,NULL,NULL)']) {
@@ -65,6 +66,7 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
 test('holds exclude competing reservations, expire and confirm only for owner',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Hold fixture','Bengaluru','Car',5000) RETURNING id",[A]);
@@ -98,6 +100,7 @@ test('holds exclude competing reservations, expire and confirm only for owner',a
 test('owner attendance decisions are exclusive and retry safe',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Attendance fixture','Bengaluru','Car',5000) RETURNING id",[A]);
@@ -117,6 +120,7 @@ test('owner attendance decisions are exclusive and retry safe',async t=>{
 test('parking passes rotate and redeem only once by owner',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Pass fixture','Bengaluru','Car',5000) RETURNING id",[A]);
@@ -150,6 +154,7 @@ test('parking passes rotate and redeem only once by owner',async t=>{
 test('checkout requires owner and check-in, and concurrent retries preserve history',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Checkout fixture','Bengaluru','Car',5000) RETURNING id",[A]);
@@ -180,6 +185,7 @@ test('pass view is served with restricted content policy',async t=>{
 
 test('owner inventory is isolated and new listings start inactive',async t=>{
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();});
  const created=await app.inject({method:'POST',url:'/v1/owner/spots',headers:headers(A),payload:{name:'Owner fixture',area:'Bengaluru',vehicle:'Car',hourlyRatePaise:5000}});
@@ -196,6 +202,7 @@ test('owner inventory is isolated and new listings start inactive',async t=>{
 
 test('facility capacity and hours are owner scoped',async t=>{
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();});
  const call=(actor,method,url,payload)=>app.inject({method,url,headers:headers(actor),...(payload?{payload}:{})});
@@ -220,6 +227,7 @@ test('facility capacity and hours are owner scoped',async t=>{
 test('facility schedule blocks discovery and reservations outside IST hours',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Schedule fixture','Demo address') RETURNING id",[A]);
@@ -237,6 +245,7 @@ test('facility schedule blocks discovery and reservations outside IST hours',asy
 test('closures and schedule changes protect existing reservations',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure fixture','Demo address') RETURNING id",[A]);
@@ -261,6 +270,7 @@ test('closures and schedule changes protect existing reservations',async t=>{
 test('closure removal and reassignment preserve ownership and reservations',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[f,g]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure management A','Demo'),($1,'Closure management B','Demo') RETURNING id",[A]);
@@ -292,6 +302,7 @@ test('closure removal and reassignment preserve ownership and reservations',asyn
 test('owner reservations are scoped, paginated and omit driver identity',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Owner history fixture','Bengaluru','Car',5000) RETURNING id",[A]);
@@ -328,6 +339,7 @@ test('operator console is served with no-store and external script',async t=>{
 test('occupancy separates reserved capacity and recorded attendance and isolates owners',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Occupancy fixture','Demo') RETURNING id",[A]);
@@ -350,6 +362,7 @@ test('occupancy separates reserved capacity and recorded attendance and isolates
 test('booking value excludes holds and cancelled bookings and never claims settlement',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Value fixture','Demo') RETURNING id",[A]);
@@ -379,6 +392,7 @@ test('owner dashboard delivery uses restrictive headers and valid script',async 
 test('administrator registry prevents self promotion and audits account changes',async t=>{
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
  const admin=randomUUID(),target=randomUUID();
@@ -392,4 +406,21 @@ test('administrator registry prevents self promotion and audits account changes'
  assert.equal((await app.inject({url:'/v1/admin/access',headers:headers(admin)})).statusCode,200);
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM admin_audit WHERE target_id=$1',[target])).rows[0].n,1);
  await assert.rejects(apiPool.query('UPDATE account_roles SET role=\'admin\''),{code:'42501'});
+});
+
+test('global account access rejects unapproved owners and suspended identities',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const actor=randomUUID();
+ const get=url=>app.inject({url,headers:headers(actor)});
+ assert.equal((await get('/v1/bookings')).statusCode,200);
+ assert.equal((await get('/v1/owner/spots')).statusCode,403);
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner')",[actor]);
+ assert.equal((await get('/v1/owner/spots')).statusCode,200);
+ await pool.query('UPDATE account_roles SET suspended=true WHERE actor_id=$1',[actor]);
+ assert.equal((await get('/v1/bookings')).statusCode,403);
+ assert.equal((await get('/v1/owner/spots')).statusCode,403);
+ assert.equal((await app.inject({method:'POST',url:'/v1/operator/pass/redeem',headers:headers(actor),payload:{token:'a'.repeat(43)}})).statusCode,403);
 });
