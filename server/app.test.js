@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {buildApp} from './app.js';
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002';
 const headers=actor=>({authorization:'Bearer '+actor});
+test('seed approved owner fixtures',async()=>{const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});try{await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner') ON CONFLICT(actor_id) DO NOTHING",[A,B]);}finally{await pool.end();}});
 test('auth rejects missing token and client supplied actor',async t=>{
  const app=buildApp({pool:{query(){throw new Error('unexpected query');}},verifyToken:async x=>x});
  t.after(()=>app.close());
@@ -392,4 +393,21 @@ test('administrator registry prevents self promotion and audits account changes'
  assert.equal((await app.inject({url:'/v1/admin/access',headers:headers(admin)})).statusCode,200);
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM admin_audit WHERE target_id=$1',[target])).rows[0].n,1);
  await assert.rejects(apiPool.query('UPDATE account_roles SET role=\'admin\''),{code:'42501'});
+});
+
+test('global account access rejects unapproved owners and suspended identities',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
+ const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});
+ t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const actor=randomUUID();
+ const get=url=>app.inject({url,headers:headers(actor)});
+ assert.equal((await get('/v1/bookings')).statusCode,200);
+ assert.equal((await get('/v1/owner/spots')).statusCode,403);
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner')",[actor]);
+ assert.equal((await get('/v1/owner/spots')).statusCode,200);
+ await pool.query('UPDATE account_roles SET suspended=true WHERE actor_id=$1',[actor]);
+ assert.equal((await get('/v1/bookings')).statusCode,403);
+ assert.equal((await get('/v1/owner/spots')).statusCode,403);
+ assert.equal((await app.inject({method:'POST',url:'/v1/operator/pass/redeem',headers:headers(actor),payload:{token:'a'.repeat(43)}})).statusCode,403);
 });

@@ -26,6 +26,12 @@ export function buildApp({pool,verifyToken}) {
       if (typeof actor !== 'string' || !new RegExp(uuid.pattern).test(actor)) throw new Error('Invalid subject');
       req.actor=actor;
     } catch { return reply.code(401).send({error:'unauthorized'}); }
+    const {rows}=await pool.query('SELECT public.account_access($1) AS access',[req.actor]);
+    const access=rows[0].access;
+    if(access.suspended)return reply.code(403).send({error:'account_suspended'});
+    const path=req.routeOptions.url;
+    if((path.startsWith('/v1/owner/')||path.startsWith('/v1/operator/'))&&access.role!=='owner')return reply.code(403).send({error:'owner_approval_required'});
+    if(path.startsWith('/v1/admin/')&&access.role!=='admin')return reply.code(403).send({error:'forbidden'});
   }
   app.setErrorHandler((err,req,reply)=>{
     if(err.validation) return reply.code(400).send({error:'invalid_request'});
