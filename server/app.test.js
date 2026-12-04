@@ -448,3 +448,20 @@ test('pending and suspended listings are excluded from booking',async t=>{
  assert.equal((await pool.query('SELECT public.listing_eligible($1) AS eligible',[s.id])).rows[0].eligible,false);
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status='reserved'",[s.id])).rows[0].n,1);
 });
+
+test('audit explorer restricts access, filters and paginates without write privileges',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),target=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin')",[admin]);
+ for(let i=0;i<3;i++)await pool.query("INSERT INTO admin_audit(actor_id,target_id,action,details) VALUES($1,$2,'account_update','{}')",[admin,target]);
+ const q=new URLSearchParams({from:new Date(Date.now()-86400000).toISOString(),to:new Date(Date.now()+86400000).toISOString(),targetId:target,action:'account_update',limit:'2'});
+ const get=(actor,extra='')=>app.inject({url:'/v1/admin/audit?'+q+extra,headers:headers(actor)});
+ assert.equal((await get(target)).statusCode,403);
+ const first=await get(admin);assert.equal(first.statusCode,200);assert.equal(first.json().records.length,2);
+ const second=await get(admin,'&before='+first.json().nextCursor);assert.equal(second.json().records.length,1);
+ assert.ok(!first.json().records.some(x=>x.id===second.json().records[0].id));
+ const exported=await get(admin,'&format=ndjson');assert.equal(exported.statusCode,200);assert.equal(exported.body.trim().split('\n').length,2);
+ await assert.rejects(apiPool.query('DELETE FROM admin_audit'),{code:'42501'});
+ await assert.rejects(apiPool.query('SELECT * FROM admin_audit'),{code:'42501'});
+});

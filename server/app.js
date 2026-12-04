@@ -215,5 +215,14 @@ export function buildApp({pool,verifyToken}) {
   app.get('/v1/support/:id/messages',{preHandler:auth,schema:{params:object({id:uuid})}},async req=>({messages:(await pool.query('SELECT * FROM public.support_thread($1,$2)',[req.actor,req.params.id])).rows}));
   app.post('/v1/support/:id/messages',{preHandler:auth,schema:{params:object({id:uuid}),body:object({message:{type:'string',minLength:1,maxLength:2000}})}},async req=>(await pool.query('SELECT public.support_reply($1,$2,$3,NULL) AS ticket',[req.actor,req.params.id,req.body.message])).rows[0].ticket);
   app.post('/v1/admin/support/:id/review',{preHandler:auth,schema:{params:object({id:uuid}),body:object({message:{type:'string',minLength:1,maxLength:2000},status:{type:'string',enum:['in_review','resolved']}})}},async req=>(await pool.query('SELECT public.support_reply($1,$2,$3,$4) AS ticket',[req.actor,req.params.id,req.body.message,req.body.status])).rows[0].ticket);
+  app.get('/v1/admin/audit',{preHandler:auth,schema:{querystring:object({from:{type:'string',format:'date-time'},to:{type:'string',format:'date-time'},action:{type:'string',enum:['account_update','owner_application_review','listing_moderation','support_reply']},targetId:uuid,reviewerId:uuid,before:{type:'string',pattern:'^[1-9][0-9]{0,17}$'},limit:{type:'integer',minimum:1,maximum:100},format:{type:'string',enum:['json','ndjson']}},['from','to'])}},async(req,reply)=>{
+    const q=req.query,limit=q.limit||50;
+    if(Date.parse(q.to)<=Date.parse(q.from)||Date.parse(q.to)-Date.parse(q.from)>93*86400000)return reply.code(400).send({error:'invalid_range'});
+    const {rows}=await pool.query('SELECT * FROM public.admin_audit_page($1,$2,$3,$4,$5,$6,$7,$8)',[req.actor,q.from,q.to,q.action||null,q.targetId||null,q.reviewerId||null,q.before||null,limit]);
+    const next=rows.length===limit?String(rows[rows.length-1].id):null;
+    reply.header('Cache-Control','no-store');
+    if(q.format==='ndjson'){if(next)reply.header('X-Next-Cursor',next);return reply.type('application/x-ndjson').header('Content-Disposition','attachment; filename="parkin-audit.ndjson"').send(rows.map(x=>JSON.stringify(x)).join('\n')+(rows.length?'\n':''));}
+    return {records:rows,nextCursor:next};
+  });
   return app;
 }
