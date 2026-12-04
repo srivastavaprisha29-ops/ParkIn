@@ -207,5 +207,7 @@ export function buildApp({pool,verifyToken}) {
   app.get('/v1/owner-applications',{preHandler:auth},async req=>({applications:(await pool.query('SELECT * FROM public.my_owner_applications($1)',[req.actor])).rows}));
   app.get('/v1/admin/owner-applications',{preHandler:auth},async req=>({applications:(await pool.query('SELECT * FROM public.admin_owner_queue($1)',[req.actor])).rows}));
   app.post('/v1/admin/owner-applications/:id/review',{preHandler:auth,schema:{params:object({id:uuid}),body:object({approve:{type:'boolean'},reason:{type:'string',minLength:1,maxLength:500}})}},async req=>(await pool.query('SELECT public.review_owner_application($1,$2,$3,$4) AS application',[req.actor,req.params.id,req.body.approve,req.body.reason])).rows[0].application);
+  app.get('/v1/admin/listings',{preHandler:auth},async req=>(await pool.query('SELECT public.admin_listing_queue($1) AS queue',[req.actor])).rows[0].queue);
+  app.put('/v1/admin/listings/:id',{preHandler:auth,schema:{params:object({id:uuid}),body:object({kind:{type:'string',enum:['facility','spot']},status:{type:'string',enum:['pending','approved','suspended','rejected']},reason:{type:'string',minLength:1,maxLength:500}})}},async req=>(await pool.query('SELECT public.admin_moderate_listing($1,$2,$3,$4,$5) AS listing',[req.actor,req.body.kind,req.params.id,req.body.status,req.body.reason])).rows[0].listing);
   return app;
 }
