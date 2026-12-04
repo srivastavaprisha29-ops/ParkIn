@@ -23,7 +23,7 @@ test('real PostgreSQL concurrent booking, isolation and cancellation',async t=>{
  for(const sql of ['SELECT * FROM bookings','DELETE FROM bookings','UPDATE parking_spots SET active=false','SELECT * FROM booking_requests','CREATE TABLE public.forbidden(id int)','SELECT reserve_spot(NULL,NULL,NULL,NULL)']) {
    await assert.rejects(apiPool.query(sql),{code:'42501'});
  }
- const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'CI fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'CI fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const start=new Date(Date.now()+86400000).toISOString();
  const available=await app.inject({url:'/v1/spots?start='+encodeURIComponent(start)+'&hours=2',headers:headers(A)});
  assert.equal(available.statusCode,200);
@@ -68,7 +68,7 @@ test('holds exclude competing reservations, expire and confirm only for owner',a
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Hold fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Hold fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const start=new Date(Date.now()+86400000).toISOString();
  const request=(url,actor,key=randomUUID())=>app.inject({method:'POST',url,headers:{...headers(actor),'idempotency-key':key},payload:{spotId:spot.id,start,hours:1}});
  const key=randomUUID();
@@ -101,7 +101,7 @@ test('owner attendance decisions are exclusive and retry safe',async t=>{
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Attendance fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Attendance fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '20 minutes',now()+interval '40 minutes',5000) RETURNING id",[spot.id,B]);
  const record=(actor,decision)=>app.inject({method:'POST',url:'/v1/operator/bookings/'+b.id+'/attendance',headers:headers(actor),payload:{decision}});
  assert.equal((await record(B,'no_show')).statusCode,409);
@@ -120,7 +120,7 @@ test('parking passes rotate and redeem only once by owner',async t=>{
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Pass fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Pass fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '1 minute',now()+interval '59 minutes',5000) RETURNING id",[spot.id,B]);
  const issue=actor=>app.inject({method:'POST',url:'/v1/bookings/'+b.id+'/pass',headers:headers(actor)});
  assert.equal((await issue(A)).statusCode,409);
@@ -153,7 +153,7 @@ test('checkout requires owner and check-in, and concurrent retries preserve hist
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Checkout fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[spot]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Checkout fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,now()-interval '20 minutes',now()+interval '40 minutes',5000) RETURNING id",[spot.id,B]);
  const checkout=actor=>app.inject({method:'POST',url:'/v1/operator/bookings/'+b.id+'/checkout',headers:headers(actor)});
  assert.equal((await checkout(A)).statusCode,409);
@@ -223,8 +223,8 @@ test('facility schedule blocks discovery and reservations outside IST hours',asy
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Schedule fixture','Demo address') RETURNING id",[A]);
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Schedule bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address,moderation_status) VALUES($1,'Schedule fixture','Demo address' ,'approved') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id,moderation_status) VALUES($1,'Schedule bay','Bengaluru','Car',5000,$2 ,'approved') RETURNING id",[A,f.id]);
  const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '2 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
  const start=new Date(d.start), early=new Date(start.getTime()-3600000);
  await pool.query("INSERT INTO facility_hours SELECT $1,extract(isodow FROM $2::timestamptz AT TIME ZONE 'Asia/Kolkata'),480,600",[f.id,start]);
@@ -240,8 +240,8 @@ test('closures and schedule changes protect existing reservations',async t=>{
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure fixture','Demo address') RETURNING id",[A]);
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Closure bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address,moderation_status) VALUES($1,'Closure fixture','Demo address' ,'approved') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id,moderation_status) VALUES($1,'Closure bay','Bengaluru','Car',5000,$2 ,'approved') RETURNING id",[A,f.id]);
  const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '3 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
  const start=new Date(d.start), at=h=>new Date(start.getTime()+h*3600000).toISOString();
  const day=Number((await pool.query("SELECT extract(isodow FROM $1::timestamptz AT TIME ZONE 'Asia/Kolkata') AS day",[start])).rows[0].day);
@@ -264,8 +264,8 @@ test('closure removal and reassignment preserve ownership and reservations',asyn
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[f,g]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Closure management A','Demo'),($1,'Closure management B','Demo') RETURNING id",[A]);
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Managed bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[f,g]}=await pool.query("INSERT INTO facilities(owner_id,name,address,moderation_status) VALUES($1,'Closure management A','Demo','approved'),($1,'Closure management B','Demo' ,'approved') RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id,moderation_status) VALUES($1,'Managed bay','Bengaluru','Car',5000,$2 ,'approved') RETURNING id",[A,f.id]);
  const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '4 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
  const start=new Date(d.start), at=h=>new Date(start.getTime()+h*3600000).toISOString();
  const day=Number((await pool.query("SELECT extract(isodow FROM $1::timestamptz AT TIME ZONE 'Asia/Kolkata') AS day",[start])).rows[0].day);
@@ -295,7 +295,7 @@ test('owner reservations are scoped, paginated and omit driver identity',async t
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Owner history fixture','Bengaluru','Car',5000) RETURNING id",[A]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Owner history fixture','Bengaluru','Car',5000 ,'approved') RETURNING id",[A]);
  const start=new Date(Date.now()+86400000), end=new Date(start.getTime()+3600000);
  const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,$3,$4,5000) RETURNING id",[s.id,B,start,end]);
  const q=new URLSearchParams({from:new Date(start.getTime()-3600000).toISOString(),to:new Date(end.getTime()+3600000).toISOString(),spotId:s.id,status:'upcoming',limit:'1'});
@@ -331,9 +331,9 @@ test('occupancy separates reserved capacity and recorded attendance and isolates
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Occupancy fixture','Demo') RETURNING id",[A]);
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address,moderation_status) VALUES($1,'Occupancy fixture','Demo' ,'approved') RETURNING id",[A]);
  await pool.query("INSERT INTO facility_hours SELECT $1,d,0,1440 FROM generate_series(1,7) d",[f.id]);
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Occupancy bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id,moderation_status) VALUES($1,'Occupancy bay','Bengaluru','Car',5000,$2 ,'approved') RETURNING id",[A,f.id]);
  const start=new Date(Date.now()-60000),end=new Date(start.getTime()+3600000);
  const {rows:[b]}=await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise) VALUES($1,$2,$3,$4,5000) RETURNING id",[s.id,B,start,end]);
  const url='/v1/owner/occupancy?'+new URLSearchParams({facilityId:f.id,from:start.toISOString(),to:end.toISOString()});
@@ -353,9 +353,9 @@ test('booking value excludes holds and cancelled bookings and never claims settl
  const apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
  const app=buildApp({pool:apiPool,verifyToken:async x=>x});
  t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
- const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address) VALUES($1,'Value fixture','Demo') RETURNING id",[A]);
+ const {rows:[f]}=await pool.query("INSERT INTO facilities(owner_id,name,address,moderation_status) VALUES($1,'Value fixture','Demo' ,'approved') RETURNING id",[A]);
  await pool.query("INSERT INTO facility_hours SELECT $1,d,0,1440 FROM generate_series(1,7) d",[f.id]);
- const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id) VALUES($1,'Value bay','Bengaluru','Car',5000,$2) RETURNING id",[A,f.id]);
+ const {rows:[s]}=await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,facility_id,moderation_status) VALUES($1,'Value bay','Bengaluru','Car',5000,$2 ,'approved') RETURNING id",[A,f.id]);
  const {rows:[d]}=await pool.query("SELECT ((date_trunc('day',now() AT TIME ZONE 'Asia/Kolkata')+interval '5 days 8 hours') AT TIME ZONE 'Asia/Kolkata') AS start");
  const at=h=>new Date(new Date(d.start).getTime()+h*3600000).toISOString();
  const reserve=(h,hold=false)=>app.inject({method:'POST',url:hold?'/v1/holds':'/v1/bookings',headers:{...headers(B),'idempotency-key':randomUUID()},payload:{spotId:s.id,start:at(h),hours:1}});
@@ -429,4 +429,22 @@ test('owner applications are private and approval activates owner access',async 
  assert.deepEqual(results.map(x=>x.statusCode).sort(),[200,409]);
  assert.equal((await call(actor,'GET','/v1/owner/spots')).statusCode,200);
  await assert.rejects(apiPool.query('SELECT * FROM owner_applications'),{code:'42501'});
+});
+
+test('pending and suspended listings are excluded from booking',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const admin=randomUUID(),owner=randomUUID(),driver=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'admin'),($2,'owner')",[admin,owner]);
+ const s=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise) VALUES($1,'Moderation test','Demo','Car',5000) RETURNING id",[owner])).rows[0];
+ const start=new Date(Date.now()+86400000).toISOString();
+ const book=()=>app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:s.id,start,hours:1}});
+ const moderate=(actor,status)=>app.inject({method:'PUT',url:'/v1/admin/listings/'+s.id,headers:headers(actor),payload:{kind:'spot',status,reason:'Test review'}});
+ assert.equal((await book()).statusCode,409);
+ assert.equal((await moderate(owner,'approved')).statusCode,403);
+ assert.equal((await moderate(admin,'approved')).statusCode,200);
+ assert.equal((await book()).statusCode,201);
+ assert.equal((await moderate(admin,'suspended')).statusCode,200);
+ assert.equal((await pool.query('SELECT public.listing_eligible($1) AS eligible',[s.id])).rows[0].eligible,false);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM bookings WHERE spot_id=$1 AND status='reserved'",[s.id])).rows[0].n,1);
 });
