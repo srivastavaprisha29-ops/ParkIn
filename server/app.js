@@ -1,3 +1,4 @@
+import {accountView,accountViewScript} from './account-view.js';
 import {intelligenceDemo} from './intelligence-demo.js';
 import {demoForecast} from './forecast-demo.js';
 import {driverView,driverViewScript} from './driver-view.js';
@@ -265,5 +266,7 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     reply.header('Cache-Control','no-store');
     try{return await intelligenceDemo();}catch{return reply.code(503).send({error:'intelligence_unavailable',bookingAuthority:false});}
   });
+  app.get('/account',async(req,reply)=>reply.header('Cache-Control','no-store').header('Referrer-Policy','no-referrer').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('text/html').send(accountView));
+  app.get('/account-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(accountViewScript));
   return app;
 }
