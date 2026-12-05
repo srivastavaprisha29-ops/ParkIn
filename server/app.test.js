@@ -544,9 +544,15 @@ test('suspended owner inventory is excluded and direct booking is rejected',asyn
  const start=new Date(Date.now()+86400000).toISOString(),payload={spotId:spot.id,start,hours:1};
  const h={...headers(driver),'idempotency-key':randomUUID()};
  const hold=await app.inject({method:'POST',url:'/v1/holds',headers:h,payload});assert.equal(hold.statusCode,201);
+ const confirmed=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{...payload,start:new Date(Date.now()+259200000).toISOString()}});assert.equal(confirmed.statusCode,201);
  await pool.query('UPDATE account_roles SET suspended=true WHERE actor_id=$1',[owner]);
  assert.equal((await pool.query('SELECT public.listing_eligible($1) AS ok',[spot.id])).rows[0].ok,false);
  const res=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{...payload,start:new Date(Date.now()+172800000).toISOString()}});assert.equal(res.statusCode,409);
+ const heldId=hold.json().id,confirmedId=confirmed.json().id;
+ assert.equal((await app.inject({method:'POST',url:'/v1/holds/'+heldId+'/confirm',headers:headers(driver)})).statusCode,409);
+ assert.equal((await app.inject({method:'POST',url:'/v1/bookings/'+confirmedId+'/extend',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{hours:1}})).statusCode,409);
+ const preserved=(await pool.query('SELECT status,ends_at,hold_expires_at FROM bookings WHERE id=$1',[confirmedId])).rows[0];assert.equal(preserved.status,'reserved');assert.equal(+new Date(preserved.ends_at),+new Date(confirmed.json().ends_at));
+ assert.equal((await app.inject({method:'POST',url:'/v1/bookings/'+confirmedId+'/cancel',headers:headers(driver)})).statusCode,200);
  const q=new URLSearchParams({start:new Date(Date.now()+172800000).toISOString(),hours:'1',query:'Suspension fixture'});
  const search=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(driver)});assert.equal(search.statusCode,200);assert.equal(search.json().spots.length,0);
 });
