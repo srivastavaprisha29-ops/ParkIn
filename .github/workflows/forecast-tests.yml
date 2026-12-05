@@ -11,9 +11,11 @@ jobs:
       - run: python -m unittest discover -s ml
       - run: python ml/forecast.py > forecast-report.json
       - run: python ml/trained.py > trained-forecast-report.json
+      - run: python ml/no_show.py > no-show-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-forecast-report
           path: |
             forecast-report.json
             trained-forecast-report.json
+            no-show-report.json
