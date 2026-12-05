@@ -517,3 +517,20 @@ test('cancellation quote and audit are owner isolated and retry safe',async t=>{
  const a=(await pool.query('SELECT * FROM cancellation_audit WHERE booking_id=$1',[id])).rows;assert.equal(a.length,1);assert.equal(a[0].refund_quote_paise,3750);
  await assert.rejects(apiPool.query('SELECT * FROM cancellation_audit'),{code:'42501'});
 });
+
+test('geographic discovery validates coordinates and isolates facility updates',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const f=(await pool.query("INSERT INTO facilities(owner_id,name,address,amenities,moderation_status) VALUES($1,'Geo fixture','Demo',ARRAY['covered'],'approved') RETURNING id",[A])).rows[0];
+ const url='/v1/owner/facilities/'+f.id+'/location',payload={latitude:12.97,longitude:77.59};
+ assert.equal((await app.inject({method:'PUT',url,headers:headers(B),payload})).statusCode,409);
+ assert.equal((await app.inject({method:'PUT',url,headers:headers(A),payload})).statusCode,200);
+ assert.equal((await app.inject({method:'PUT',url,headers:headers(A),payload:{latitude:91,longitude:0}})).statusCode,400);
+ const s=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status,facility_id) VALUES($1,'Geo fixture','Demo','Car',5000,'approved',$2) RETURNING id",[A,f.id])).rows[0];
+ await pool.query("INSERT INTO facility_hours(facility_id,weekday,opens_minute,closes_minute) SELECT $1,g,0,1440 FROM generate_series(1,7) g",[f.id]);
+ const start=new Date(Date.now()+86400000);start.setUTCHours(5,0,0,0);
+ const q=new URLSearchParams({start:start.toISOString(),hours:'1',query:'Geo fixture',latitude:'12.97',longitude:'77.59',radius:'1',amenity:'covered'});
+ const res=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)});assert.equal(res.statusCode,200);assert.ok(res.json().spots.some(x=>x.id===s.id&&Math.abs(x.distance_km)<0.001));
+ q.set('latitude','0');q.set('longitude','0');const far=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)});assert.equal(far.statusCode,200);assert.ok(!far.json().spots.some(x=>x.id===s.id));
+ q.delete('longitude');assert.equal((await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)})).statusCode,400);
+});
