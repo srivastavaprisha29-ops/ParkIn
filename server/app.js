@@ -1,3 +1,4 @@
+import {demoForecast} from './forecast-demo.js';
 import {driverView,driverViewScript} from './driver-view.js';
 import {adminView,adminViewScript} from './admin-view.js';
 import {ownerView,ownerViewScript} from './owner-view.js';
@@ -18,7 +19,7 @@ export function tokenVerifier({issuer,audience,jwksUrl}) {
     return payload.sub;
   };
 }
-export function buildApp({pool,verifyToken}) {
+export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
   const app=Fastify({logger:false,bodyLimit:16384,ajv:{customOptions:{removeAdditional:false}}});
   async function auth(req,reply) {
     try {
@@ -253,6 +254,11 @@ export function buildApp({pool,verifyToken}) {
     if(Date.parse(start)<=Date.now()||(lat==null)!==(lon==null)||(radius!=null&&lat==null))return reply.code(400).send({error:'invalid_search'});
     const {rows}=await pool.query('SELECT * FROM public.search_parking_geo($1,$2,$3,$4,$5,$6,$7,$8,$9)',[start,hours,query??null,vehicle??null,budget??null,amenity??null,lat??null,lon??null,radius??null]);
     return reply.header('Cache-Control','no-store').send({spots:rows,ranking:lat==null?'lowest_total_price':'straight_line_distance_then_price',unavailableFactors:['ratings','predicted_availability']});
+  });
+  app.get('/v1/owner/forecast-demo',{preHandler:auth},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    try {return await forecastProvider();}
+    catch {return reply.code(503).send({error:'forecast_unavailable',bookingAuthority:false});}
   });
   return app;
 }
