@@ -39,13 +39,14 @@ def evaluate(rows,target,horizon):
                 "persistence":rows[i][target],"weekly_naive":rows[i+horizon-168][target]}
     def errors(start,end,model):
         return [abs(rows[i+horizon][target]-predictions(i)[model]) for i in range(start-horizon,end-horizon)]
-    metrics={}
+    metrics={};calibration_metrics={}
     for model in ("ridge","persistence","weekly_naive"):
         residuals=sorted(errors(train,cal,model))
         radius=residuals[min(len(residuals)-1,math.ceil(.9*(len(residuals)+1))-1)]
+        calibration_metrics[model]={"mae":mean(residuals),"coverage":mean(e<=radius for e in residuals),"interval_radius":radius}
         test=errors(cal,n,model)
         metrics[model]={"mae":mean(test),"rmse":math.sqrt(mean(e*e for e in test)),"interval_radius":radius,"coverage":mean(e<=radius for e in test)}
-    return {"target":target,"horizon":horizon,"weights":weights,"metrics":metrics,"train_targets_end_exclusive":train,"calibration_targets_end_exclusive":cal}
+    return {"target":target,"horizon":horizon,"weights":weights,"metrics":metrics,"calibration_metrics":calibration_metrics,"train_targets_end_exclusive":train,"calibration_targets_end_exclusive":cal}
 
 def benchmark(seed=42):
     rows=generate(seed)
