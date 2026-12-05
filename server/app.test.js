@@ -566,3 +566,11 @@ test('forecast demo requires approved owner and fails closed',async t=>{
  const res=await app.inject({url:'/v1/owner/forecast-demo',headers:headers(A)});
  assert.equal(res.statusCode,503);assert.equal(res.json().bookingAuthority,false);
 });
+
+test('actual Python forecast adapter returns six bounded synthetic predictions',async t=>{
+ const pool={query:async()=>({rows:[{access:{role:'owner',suspended:false}}]})};
+ const app=buildApp({pool,verifyToken:async x=>x});t.after(()=>app.close());
+ const responses=await Promise.all([1,2].map(()=>app.inject({url:'/v1/owner/forecast-demo',headers:headers(A)})));
+ for(const res of responses){assert.equal(res.statusCode,200);const d=res.json();assert.equal(d.source,'synthetic');assert.equal(d.bookingAuthority,false);assert.equal(d.forecasts.length,6);assert.ok(d.forecasts.every(x=>x.lower<=x.prediction&&x.prediction<=x.upper));}
+ assert.equal(responses[0].json().generatedAt,responses[1].json().generatedAt);
+});
