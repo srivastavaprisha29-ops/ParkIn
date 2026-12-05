@@ -251,7 +251,24 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
   });
   const latitude={type:'number',minimum:-90,maximum:90},longitude={type:'number',minimum:-180,maximum:180};
   app.put('/v1/owner/facilities/:id/location',{preHandler:auth,schema:{params:object({id:uuid}),body:object({latitude,longitude})}},async req=>(await pool.query('SELECT public.owner_set_location($1,$2,$3,$4) AS result',[req.actor,req.params.id,req.body.latitude,req.body.longitude])).rows[0].result);
-  app.get('/v1/geo-recommendations',{preHandler:auth,schema:{querystring:object({...slot,query:{type:'string',maxLength:80},vehicle:{type:'string',enum:['Car','Two-wheeler']},budget:{type:'integer',minimum:0,maximum:4000000},amenity:{type:'string',enum:['covered','ev','accessible','security']},latitude,longitude,radius:{type:'number',minimum:0.1,maximum:100}},['start','hours'])}},async(req,reply)=>{
+  app.get('/v1/geo-recommendations',{preHandler:auth,schema:{querystring:object({...slot,query:{type:'string',maxLength:80},vehicle:{type:'string',enum:['Car','Two-wheeler']},budget:{type:'integer',minimum:0,maximum:4000000},amenity:{type:'string',enum:['covered','ev','accessible','security']},preferredAmenities:{type:'string',pattern:'^(covered|ev|accessible|security)(,(covered|ev|accessible|security)){0,3}type:'number',minimum:0.1,maximum:100}},['start','hours'])}},async(req,reply)=>{
+    const {start,hours,query,vehicle,budget,amenity,latitude:lat,longitude:lon,radius,preferredAmenities}=req.query;
+    if(Date.parse(start)<=Date.now()||(lat==null)!==(lon==null)||(radius!=null&&lat==null))return reply.code(400).send({error:'invalid_search'});
+    const {rows}=await pool.query('SELECT * FROM public.search_parking_geo($1,$2,$3,$4,$5,$6,$7,$8,$9)',[start,hours,query??null,vehicle??null,budget??null,amenity??null,lat??null,lon??null,radius??null]);
+    return reply.header('Cache-Control','no-store').send({spots:rankParking(rows,{radius:radius??10,preferences:preferredAmenities?preferredAmenities.split(','):[]}),ranking:'weighted_available_factors',unavailableFactors:['ratings','predicted_availability','saved_preferences'],candidateLimit:100});
+  });
+  app.get('/v1/owner/forecast-demo',{preHandler:auth},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    try {return await forecastProvider();}
+    catch {return reply.code(503).send({error:'forecast_unavailable',bookingAuthority:false});}
+  });
+  app.get('/v1/owner/intelligence-demo',{preHandler:auth},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    try{return await intelligenceDemo();}catch{return reply.code(503).send({error:'intelligence_unavailable',bookingAuthority:false});}
+  });
+  return app;
+}
+},latitude,longitude,radius:{type:'number',minimum:0.1,maximum:100}},['start','hours'])}},async(req,reply)=>{
     const {start,hours,query,vehicle,budget,amenity,latitude:lat,longitude:lon,radius}=req.query;
     if(Date.parse(start)<=Date.now()||(lat==null)!==(lon==null)||(radius!=null&&lat==null))return reply.code(400).send({error:'invalid_search'});
     const {rows}=await pool.query('SELECT * FROM public.search_parking_geo($1,$2,$3,$4,$5,$6,$7,$8,$9)',[start,hours,query??null,vehicle??null,budget??null,amenity??null,lat??null,lon??null,radius??null]);
