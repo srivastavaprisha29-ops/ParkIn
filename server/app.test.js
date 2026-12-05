@@ -556,3 +556,13 @@ test('suspended owner inventory is excluded and direct booking is rejected',asyn
  const q=new URLSearchParams({start:new Date(Date.now()+172800000).toISOString(),hours:'1',query:'Suspension fixture'});
  const search=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(driver)});assert.equal(search.statusCode,200);assert.equal(search.json().spots.length,0);
 });
+
+test('forecast demo requires approved owner and fails closed',async t=>{
+ const pool={query:async(sql,args)=>({rows:[{access:{role:args[0]===A?'owner':'driver',suspended:false}}]})};
+ const app=buildApp({pool,verifyToken:async x=>x,forecastProvider:async()=>{throw Error('offline');}});
+ t.after(()=>app.close());
+ assert.equal((await app.inject({url:'/v1/owner/forecast-demo'})).statusCode,401);
+ assert.equal((await app.inject({url:'/v1/owner/forecast-demo',headers:headers(B)})).statusCode,403);
+ const res=await app.inject({url:'/v1/owner/forecast-demo',headers:headers(A)});
+ assert.equal(res.statusCode,503);assert.equal(res.json().bookingAuthority,false);
+});
