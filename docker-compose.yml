@@ -41,5 +41,6 @@ services:
       - ./db/025_platform_analytics.sql:/docker-entrypoint-initdb.d/025_platform_analytics.sql:ro
       - ./db/026_cancellation_audit.sql:/docker-entrypoint-initdb.d/026_cancellation_audit.sql:ro
       - ./db/027_ranked_discovery.sql:/docker-entrypoint-initdb.d/027_ranked_discovery.sql:ro
+      - ./db/028_geographic_discovery.sql:/docker-entrypoint-initdb.d/028_geographic_discovery.sql:ro
 volumes:
   parkin_postgres_data:
