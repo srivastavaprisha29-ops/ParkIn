@@ -1,12 +1,12 @@
 BEGIN;
 ALTER TABLE facilities ADD COLUMN latitude double precision, ADD COLUMN longitude double precision, ADD CONSTRAINT facility_coordinates CHECK ((latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180));
-CREATE FUNCTION public.owner_set_location(p_owner uuid,p_facility uuid,p_lat double precision,p_lon double precision) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $
+CREATE FUNCTION public.owner_set_location(p_owner uuid,p_facility uuid,p_lat double precision,p_lon double precision) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog,public,pg_temp AS $$
 DECLARE result jsonb;
 BEGIN
  IF p_lat IS NULL OR p_lon IS NULL OR NOT (p_lat BETWEEN -90 AND 90 AND p_lon BETWEEN -180 AND 180) THEN RAISE EXCEPTION 'Invalid coordinates' USING ERRCODE='22023'; END IF;
  UPDATE public.facilities SET latitude=p_lat,longitude=p_lon WHERE id=p_facility AND owner_id=p_owner RETURNING jsonb_build_object('id',id,'latitude',latitude,'longitude',longitude) INTO result;
  IF result IS NULL THEN RAISE EXCEPTION 'Facility unavailable' USING ERRCODE='22023'; END IF; RETURN result;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION public.owner_set_location(uuid,uuid,double precision,double precision) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.owner_set_location(uuid,uuid,double precision,double precision) TO parkin_api;
 CREATE FUNCTION public.search_parking_geo(p_start timestamptz,p_hours integer,p_query text,p_vehicle text,p_budget integer,p_amenity text,p_lat double precision,p_lon double precision,p_radius double precision)
