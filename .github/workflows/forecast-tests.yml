@@ -1,0 +1,16 @@
+name: Forecast tests
+on: [push, pull_request]
+jobs:
+  synthetic-baseline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s ml
+      - run: python ml/forecast.py > forecast-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-forecast-report
+          path: forecast-report.json
