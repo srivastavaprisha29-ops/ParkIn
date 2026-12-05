@@ -534,3 +534,19 @@ test('geographic discovery validates coordinates and isolates facility updates',
  q.set('latitude','0');q.set('longitude','0');const far=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)});assert.equal(far.statusCode,200);assert.ok(!far.json().spots.some(x=>x.id===s.id));
  q.delete('longitude');assert.equal((await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)})).statusCode,400);
 });
+
+test('suspended owner inventory is excluded and direct booking is rejected',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const owner=randomUUID(),driver=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role,suspended) VALUES($1,'owner',false)",[owner]);
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Suspension fixture','Demo','Car',5000,'approved') RETURNING id",[owner])).rows[0];
+ const start=new Date(Date.now()+86400000).toISOString(),payload={spotId:spot.id,start,hours:1};
+ const h={...headers(driver),'idempotency-key':randomUUID()};
+ const hold=await app.inject({method:'POST',url:'/v1/holds',headers:h,payload});assert.equal(hold.statusCode,201);
+ await pool.query('UPDATE account_roles SET suspended=true WHERE actor_id=$1',[owner]);
+ assert.equal((await pool.query('SELECT public.listing_eligible($1) AS ok',[spot.id])).rows[0].ok,false);
+ const res=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{...payload,start:new Date(Date.now()+172800000).toISOString()}});assert.equal(res.statusCode,409);
+ const q=new URLSearchParams({start:new Date(Date.now()+172800000).toISOString(),hours:'1',query:'Suspension fixture'});
+ const search=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(driver)});assert.equal(search.statusCode,200);assert.equal(search.json().spots.length,0);
+});
