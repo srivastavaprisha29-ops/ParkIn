@@ -1,3 +1,4 @@
+import {intelligenceDemo} from './intelligence-demo.js';
 import {demoForecast} from './forecast-demo.js';
 import {driverView,driverViewScript} from './driver-view.js';
 import {adminView,adminViewScript} from './admin-view.js';
@@ -259,6 +260,10 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     reply.header('Cache-Control','no-store');
     try {return await forecastProvider();}
     catch {return reply.code(503).send({error:'forecast_unavailable',bookingAuthority:false});}
+  });
+  app.get('/v1/owner/intelligence-demo',{preHandler:auth},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    try{return await intelligenceDemo();}catch{return reply.code(503).send({error:'intelligence_unavailable',bookingAuthority:false});}
   });
   return app;
 }

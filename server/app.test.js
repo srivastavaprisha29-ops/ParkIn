@@ -574,3 +574,13 @@ test('actual Python forecast adapter returns six bounded synthetic predictions',
  for(const res of responses){assert.equal(res.statusCode,200);const d=res.json();assert.equal(d.source,'synthetic');assert.equal(d.bookingAuthority,false);assert.equal(d.forecasts.length,6);assert.ok(d.forecasts.every(x=>x.lower<=x.prediction&&x.prediction<=x.upper));}
  assert.equal(responses[0].json().generatedAt,responses[1].json().generatedAt);
 });
+
+test('intelligence demonstration runs actual Python and is owner restricted',async t=>{
+ const pool={query:async(sql,args)=>({rows:[{access:{role:args[0]===A?'owner':'driver',suspended:false}}]})};
+ const app=buildApp({pool,verifyToken:async x=>x});t.after(()=>app.close());
+ assert.equal((await app.inject({url:'/v1/owner/intelligence-demo'})).statusCode,401);
+ assert.equal((await app.inject({url:'/v1/owner/intelligence-demo',headers:headers(B)})).statusCode,403);
+ const res=await app.inject({url:'/v1/owner/intelligence-demo',headers:headers(A)});
+ assert.equal(res.statusCode,200);assert.equal(res.json().source,'synthetic');assert.equal(res.json().bookingAuthority,false);
+ assert.ok(res.json().pricingExamples.every(x=>!x.automatic));
+});
