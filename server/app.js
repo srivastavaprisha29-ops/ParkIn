@@ -1,3 +1,4 @@
+import {rankParking} from './ranking.js';
 import {intelligenceDemo} from './intelligence-demo.js';
 import {demoForecast} from './forecast-demo.js';
 import {driverView,driverViewScript} from './driver-view.js';
@@ -254,7 +255,7 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     const {start,hours,query,vehicle,budget,amenity,latitude:lat,longitude:lon,radius}=req.query;
     if(Date.parse(start)<=Date.now()||(lat==null)!==(lon==null)||(radius!=null&&lat==null))return reply.code(400).send({error:'invalid_search'});
     const {rows}=await pool.query('SELECT * FROM public.search_parking_geo($1,$2,$3,$4,$5,$6,$7,$8,$9)',[start,hours,query??null,vehicle??null,budget??null,amenity??null,lat??null,lon??null,radius??null]);
-    return reply.header('Cache-Control','no-store').send({spots:rows,ranking:lat==null?'lowest_total_price':'straight_line_distance_then_price',unavailableFactors:['ratings','predicted_availability']});
+    return reply.header('Cache-Control','no-store').send({spots:rankParking(rows,{radius:radius??10,preferences:amenity?[amenity]:[]}),ranking:'weighted_available_factors',unavailableFactors:['ratings','predicted_availability','saved_preferences'],candidateLimit:100});
   });
   app.get('/v1/owner/forecast-demo',{preHandler:auth},async(req,reply)=>{
     reply.header('Cache-Control','no-store');
