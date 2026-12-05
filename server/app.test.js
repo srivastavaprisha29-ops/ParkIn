@@ -584,3 +584,14 @@ test('intelligence demonstration runs actual Python and is owner restricted',asy
  assert.equal(res.statusCode,200);assert.equal(res.json().source,'synthetic');assert.equal(res.json().bookingAuthority,false);
  assert.ok(res.json().pricingExamples.every(x=>!x.automatic));
 });
+
+test('soft preferences rank eligible candidates without becoming mandatory filters',async t=>{
+ const candidates=[{id:'a',total_paise:100,distance_km:null,amenities:[]},{id:'b',total_paise:100,distance_km:null,amenities:['covered']}];
+ const pool={query:async(sql,args)=>{if(sql.includes('account_access'))return {rows:[{access:{role:'driver',suspended:false}}]};assert.ok(sql.includes('search_parking_geo'));assert.equal(args[5],null);return {rows:candidates};}};
+ const app=buildApp({pool,verifyToken:async x=>x});t.after(()=>app.close());
+ const q=new URLSearchParams({start:new Date(Date.now()+86400000).toISOString(),hours:'1',preferredAmenities:'covered'});
+ const res=await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)});
+ assert.equal(res.statusCode,200);assert.deepEqual(res.json().spots.map(s=>s.id),['b','a']);
+ assert.equal(res.json().ranking,'weighted_available_factors');
+ q.set('preferredAmenities','invalid');assert.equal((await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)})).statusCode,400);
+});
