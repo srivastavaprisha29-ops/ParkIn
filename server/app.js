@@ -240,5 +240,11 @@ export function buildApp({pool,verifyToken}) {
   });
   app.get('/driver',async(req,reply)=>reply.header('Cache-Control','no-store').header('Referrer-Policy','no-referrer').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('text/html').send(driverView));
   app.get('/driver-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(driverViewScript));
+  app.get('/v1/recommendations',{preHandler:auth,schema:{querystring:object({...slot,query:{type:'string',maxLength:80},vehicle:{type:'string',enum:['Car','Two-wheeler']},budget:{type:'integer',minimum:0,maximum:4000000},amenity:{type:'string',enum:['covered','ev','accessible','security']}},['start','hours'])}},async(req,reply)=>{
+    const {start,hours,query,vehicle,budget,amenity}=req.query;
+    if(Date.parse(start)<=Date.now())return reply.code(400).send({error:'invalid_start'});
+    const {rows}=await pool.query('SELECT * FROM public.search_parking($1,$2,$3,$4,$5,$6)',[start,hours,query??null,vehicle??null,budget??null,amenity??null]);
+    return reply.header('Cache-Control','no-store').send({spots:rows,ranking:'lowest_total_price',unavailableFactors:['distance','ratings','predicted_availability']});
+  });
   return app;
 }
