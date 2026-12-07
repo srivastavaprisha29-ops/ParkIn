@@ -44,5 +44,6 @@ services:
       - ./db/028_geographic_discovery.sql:/docker-entrypoint-initdb.d/028_geographic_discovery.sql:ro
       - ./db/029_booking_eligibility.sql:/docker-entrypoint-initdb.d/029_booking_eligibility.sql:ro
       - ./db/030_extended_pricing.sql:/docker-entrypoint-initdb.d/030_extended_pricing.sql:ro
+      - ./db/031_extended_holds.sql:/docker-entrypoint-initdb.d/031_extended_holds.sql:ro
 volumes:
   parkin_postgres_data:
