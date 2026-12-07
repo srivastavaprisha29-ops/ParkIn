@@ -595,3 +595,26 @@ test('soft preferences rank eligible candidates without becoming mandatory filte
  assert.equal(res.json().ranking,'weighted_available_factors');
  q.set('preferredAmenities','invalid');assert.equal((await app.inject({url:'/v1/geo-recommendations?'+q,headers:headers(A)})).statusCode,400);
 });
+
+test('extended holds share hourly inventory, snapshot rates and enforce idempotency',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const owner=randomUUID(),driver=randomUUID(),other=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner')",[owner]);
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,daily_rate_paise,monthly_rate_paise,moderation_status) VALUES($1,'Extended fixture','Demo','Car',5000,35000,450000,'approved') RETURNING id",[owner])).rows[0];
+ const start=new Date(Date.now()+86400000).toISOString(),payload={spotId:spot.id,start,unit:'day',count:3};
+ const call=(actor,url,payload,key=randomUUID())=>app.inject({method:'POST',url,headers:{...headers(actor),'idempotency-key':key},payload});
+ const key=randomUUID(),first=await call(driver,'/v1/extended-holds',payload,key);
+ assert.equal(first.statusCode,201,first.body);const b=first.json();assert.equal(b.total_paise,105000);assert.equal(b.extended_rate_snapshot,35000);
+ await pool.query('UPDATE parking_spots SET daily_rate_paise=40000 WHERE id=$1',[spot.id]);
+ const retry=await call(driver,'/v1/extended-holds',payload,key);assert.equal(retry.statusCode,201);assert.equal(retry.json().id,b.id);assert.equal(retry.json().total_paise,105000);
+ assert.equal((await call(driver,'/v1/extended-holds',{...payload,count:2},key)).statusCode,409);
+ assert.equal((await call(other,'/v1/bookings',{spotId:spot.id,start,hours:1})).statusCode,409);
+ assert.equal((await call(other,'/v1/extended-holds',{...payload,unit:'month',count:1})).statusCode,409);
+ assert.equal((await app.inject({method:'POST',url:'/v1/holds/'+b.id+'/confirm',headers:headers(other)})).statusCode,409);
+ assert.equal((await app.inject({method:'POST',url:'/v1/holds/'+b.id+'/confirm',headers:headers(driver)})).statusCode,200);
+ assert.equal((await app.inject({method:'POST',url:'/v1/bookings/'+b.id+'/cancel',headers:headers(driver)})).statusCode,200);
+ const race=await Promise.all([call(driver,'/v1/extended-holds',{...payload,unit:'month',count:1}),call(other,'/v1/bookings',{spotId:spot.id,start,hours:1})]);
+ assert.deepEqual(race.map(x=>x.statusCode).sort(),[201,409]);
+ await assert.rejects(apiPool.query('SELECT * FROM extended_hold_requests'),{code:'42501'});
+});
