@@ -281,5 +281,10 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     const {spotId,start,unit,count}=req.body;
     return reply.code(201).header('Cache-Control','no-store').send((await pool.query('SELECT * FROM public.create_extended_hold($1,$2,$3,$4,$5,$6)',[spotId,req.actor,start,unit,count,key])).rows[0]);
   });
+  app.get('/v1/extended-discovery',{preHandler:auth,schema:{querystring:object({start:{type:'string',format:'date-time'},unit:{type:'string',enum:['day','month']},count:{type:'integer',minimum:1,maximum:30},query:{type:'string',maxLength:120},vehicle:{type:'string',enum:['Car','Two-wheeler']},budget:{type:'integer',minimum:0,maximum:2147483647}},['start','unit','count'])}},async(req,reply)=>{
+    const {start,unit,count,query,vehicle,budget}=req.query;
+    const {rows}=await pool.query('SELECT * FROM public.search_extended($1,$2,$3,$4,$5,$6)',[start,unit,count,query??null,vehicle??null,budget??null]);
+    return reply.header('Cache-Control','no-store').send({spots:rows,availability:'snapshot',reservationRequired:true});
+  });
   return app;
 }
