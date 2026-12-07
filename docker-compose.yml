@@ -46,5 +46,6 @@ services:
       - ./db/030_extended_pricing.sql:/docker-entrypoint-initdb.d/030_extended_pricing.sql:ro
       - ./db/031_extended_holds.sql:/docker-entrypoint-initdb.d/031_extended_holds.sql:ro
       - ./db/032_extended_discovery.sql:/docker-entrypoint-initdb.d/032_extended_discovery.sql:ro
+      - ./db/033_payment_intents.sql:/docker-entrypoint-initdb.d/033_payment_intents.sql:ro
 volumes:
   parkin_postgres_data:
