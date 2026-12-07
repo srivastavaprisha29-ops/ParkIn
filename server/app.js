@@ -1,3 +1,6 @@
+import {readFile as readMapAsset} from 'node:fs/promises';
+import {mapViewScript} from './map-view.js';
+import {accountView,accountViewScript} from './account-view.js';
 import {rankParking} from './ranking.js';
 import {intelligenceDemo} from './intelligence-demo.js';
 import {demoForecast} from './forecast-demo.js';
@@ -111,7 +114,7 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     const {rows}=await pool.query('SELECT public.api_visit_history($1) AS visits',[req.actor]);
     return {visits:rows[0].visits};
   });
-  app.get('/pass',{onRequest:async(req,reply)=>{reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'").header('Referrer-Policy','no-referrer');}},async(req,reply)=>reply.type('text/html').send(passView()));
+  app.get('/pass',{onRequest:async(req,reply)=>{reply.header('Cache-Control','no-store').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'").header('Referrer-Policy','no-referrer');}},async(req,reply)=>reply.type('text/html').send(passView()));
   app.get('/pass-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(passViewScript));
   const rate={type:'integer',minimum:0,maximum:1000000};
   app.get('/v1/owner/spots',{preHandler:auth},async req=>{
@@ -266,5 +269,10 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     reply.header('Cache-Control','no-store');
     try{return await intelligenceDemo();}catch{return reply.code(503).send({error:'intelligence_unavailable',bookingAuthority:false});}
   });
+  app.get('/map-view.js',async(req,reply)=>reply.type('application/javascript').send(mapViewScript));
+  app.get('/maplibre.js',async(req,reply)=>reply.type('application/javascript').send(await readMapAsset(new URL('./node_modules/maplibre-gl/dist/maplibre-gl.js',import.meta.url))));
+  app.get('/maplibre.css',async(req,reply)=>reply.type('text/css').send(await readMapAsset(new URL('./node_modules/maplibre-gl/dist/maplibre-gl.css',import.meta.url))));
+  app.get('/account',async(req,reply)=>reply.header('Cache-Control','no-store').header('Referrer-Policy','no-referrer').header('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").type('text/html').send(accountView));
+  app.get('/account-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(accountViewScript));
   return app;
 }
