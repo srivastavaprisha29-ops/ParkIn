@@ -276,5 +276,10 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
   app.get('/account-view.js',async(req,reply)=>reply.header('Cache-Control','no-store').type('application/javascript').send(accountViewScript));
   app.put('/v1/owner/spots/:id/extended-rates',{preHandler:auth,schema:{params:object({id:uuid}),body:object({daily:{type:['integer','null'],minimum:0,maximum:100000000},monthly:{type:['integer','null'],minimum:0,maximum:100000000}})}},async(req,reply)=>reply.header('Cache-Control','no-store').send((await pool.query('SELECT public.owner_set_extended_rates($1,$2,$3,$4) AS result',[req.actor,req.params.id,req.body.daily,req.body.monthly])).rows[0].result));
   app.get('/v1/spots/:id/extended-quote',{preHandler:auth,schema:{params:object({id:uuid}),querystring:object({start:{type:'string',format:'date-time'},unit:{type:'string',enum:['day','month']},count:{type:'integer',minimum:1,maximum:30}},['start','unit','count'])}},async(req,reply)=>reply.header('Cache-Control','no-store').send((await pool.query('SELECT public.extended_quote($1,$2,$3,$4) AS result',[req.params.id,req.query.start,req.query.unit,req.query.count])).rows[0].result));
+  app.post('/v1/extended-holds',{preHandler:auth,schema:{body:object({spotId:uuid,start:{type:'string',format:'date-time'},unit:{type:'string',enum:['day','month']},count:{type:'integer',minimum:1,maximum:30}})}},async(req,reply)=>{
+    const key=req.headers['idempotency-key'];if(typeof key!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key))return reply.code(400).send({error:'invalid_idempotency_key'});
+    const {spotId,start,unit,count}=req.body;
+    return reply.code(201).header('Cache-Control','no-store').send((await pool.query('SELECT * FROM public.create_extended_hold($1,$2,$3,$4,$5,$6)',[spotId,req.actor,start,unit,count,key])).rows[0]);
+  });
   return app;
 }
