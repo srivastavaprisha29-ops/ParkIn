@@ -55,4 +55,5 @@ jobs:
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/029_booking_eligibility.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/030_extended_pricing.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/031_extended_holds.sql
+      - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/032_extended_discovery.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_inventory.sql
