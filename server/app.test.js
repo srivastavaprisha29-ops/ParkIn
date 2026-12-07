@@ -618,3 +618,16 @@ test('extended holds share hourly inventory, snapshot rates and enforce idempote
  assert.deepEqual(race.map(x=>x.statusCode).sort(),[201,409]);
  await assert.rejects(apiPool.query('SELECT * FROM extended_hold_requests'),{code:'42501'});
 });
+
+test('extended discovery filters price and excludes overlapping hourly reservations',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const owner=randomUUID(),driver=randomUUID(),name='Extended search '+randomUUID();
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,daily_rate_paise,monthly_rate_paise,moderation_status) VALUES($1,$2,'Demo','Car',5000,35000,450000,'approved') RETURNING id",[owner,name])).rows[0];
+ const start=new Date(Date.now()+86400000).toISOString(),q=new URLSearchParams({start,unit:'day',count:'2',query:name,budget:'70000'});
+ const search=()=>app.inject({url:'/v1/extended-discovery?'+q,headers:headers(driver)});
+ let res=await search();assert.equal(res.statusCode,200,res.body);assert.equal(res.json().spots[0].id,spot.id);assert.equal(res.json().spots[0].total_paise,70000);
+ q.set('budget','69999');assert.equal((await search()).json().spots.length,0);q.set('budget','70000');
+ const booked=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start,hours:1}});assert.equal(booked.statusCode,201);
+ assert.equal((await search()).json().spots.length,0);
+});
