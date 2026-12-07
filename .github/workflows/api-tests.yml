@@ -54,6 +54,7 @@ jobs:
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/029_booking_eligibility.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/030_extended_pricing.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/031_extended_holds.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/032_extended_discovery.sql
       - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE parkin_ci LOGIN PASSWORD 'ci-only' IN ROLE parkin_api;"
       - run: npm install --prefix server
       - run: npm test --prefix server
