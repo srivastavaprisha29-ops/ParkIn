@@ -631,3 +631,23 @@ test('extended discovery filters price and excludes overlapping hourly reservati
  const booked=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start,hours:1}});assert.equal(booked.statusCode,201);
  assert.equal((await search()).json().spots.length,0);
 });
+
+test('payment reconciliation is server priced, privileged and replay safe',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const driver=randomUUID(),other=randomUUID(),suffix=randomUUID().replaceAll('-','');
+ const spot=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Payment fixture','Demo','Car',5000,'approved') RETURNING id",[A])).rows[0];
+ const b=await app.inject({method:'POST',url:'/v1/bookings',headers:{...headers(driver),'idempotency-key':randomUUID()},payload:{spotId:spot.id,start:new Date(Date.now()+86400000).toISOString(),hours:1}});assert.equal(b.statusCode,201);
+ const args=[b.json().id,driver],prepare=async()=> (await apiPool.query('SELECT public.prepare_payment($1,$2) AS p',args)).rows[0].p;
+ const p=await prepare();assert.equal(p.amount_paise,5000);assert.equal((await prepare()).id,p.id);
+ await assert.rejects(apiPool.query('SELECT public.prepare_payment($1,$2)',[args[0],other]),{code:'22023'});
+ const order='order_'+suffix,payment='pay_'+suffix,event='evt_'+suffix;
+ await assert.rejects(apiPool.query('SELECT public.attach_payment_order($1,$2,$3)',[p.id,order,5000]),{code:'42501'});
+ await assert.rejects(pool.query('SELECT public.attach_payment_order($1,$2,$3)',[p.id,order,1]),{code:'22023'});
+ await pool.query('SELECT public.attach_payment_order($1,$2,$3)',[p.id,order,5000]);
+ const capture=(amount=5000)=>pool.query('SELECT public.record_payment_capture($1,$2,$3,$4,$5) AS p',[event,order,payment,amount,'INR']);
+ await assert.rejects(capture(1),{code:'22023'});
+ const results=await Promise.all([capture(),capture()]);for(const x of results)assert.equal(x.rows[0].p.status,'captured');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM payment_events WHERE event_id=$1',[event])).rows[0].n,1);
+ await assert.rejects(apiPool.query('SELECT * FROM payment_events'),{code:'42501'});
+});
