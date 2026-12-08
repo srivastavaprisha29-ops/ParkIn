@@ -1,0 +1,34 @@
+const {test,expect}=require('@playwright/test');
+for(const unit of ['day','month'])test('extended driver reservation: '+unit,async({page})=>{
+ const {driverView,driverViewScript}=await import('../server/driver-view.js');
+ const base='http://127.0.0.1:8000';let state='';const requests=[];
+ await page.route(base+'/driver',r=>r.fulfill({contentType:'text/html',body:driverView}));
+ await page.route(base+'/driver-view.js',r=>r.fulfill({contentType:'application/javascript',body:driverViewScript}));
+ await page.route(base+'/v1/**',r=>{
+  const req=r.request(),url=new URL(req.url()),p=url.pathname;
+  requests.push({p,params:Object.fromEntries(url.searchParams),body:req.postDataJSON(),headers:req.headers()});
+  if(p==='/v1/extended-holds')state='held';
+  if(p==='/v1/holds/b1/confirm')state='upcoming';
+  return r.fulfill({json:p==='/v1/extended-discovery'?{spots:[{id:'s1',name:'Extended bay',area:'Demo',vehicle:'Car',total_paise:70000}]}:p==='/v1/bookings'?{bookings:state?[{id:'b1',spot_id:'s1',starts_at:'2099-01-01T05:00:00Z',ends_at:'2099-02-01T05:00:00Z',hold_expires_at:'2099-01-01T04:59:00Z',lifecycle:state,total_paise:70000,duration_unit:unit}]:[]}:{}});
+ });
+ await page.goto(base+'/driver');await page.locator('#auth').fill('test-driver');await page.locator('#connect').click();
+ await expect(page.locator('#workspace')).toBeVisible();
+ await page.locator('#start').fill('2099-01-01T10:30');await page.locator('#unit').selectOption(unit);
+ await expect(page.locator('#hourField')).toBeHidden();await expect(page.locator('#extendedCount')).toHaveAttribute('max',unit==='month'?'3':'30');
+ await page.locator('#extendedCount').fill('2');await page.locator('#budget').fill('800');
+ await page.getByRole('button',{name:'Search available parking'}).click();
+ await expect(page.locator('#results')).toContainText('Extended bay');
+ await expect(page.locator('#results')).toContainText('map and amenity filters are not applied');
+ await expect(page.locator('#mapPanel')).toBeHidden();
+ expect(requests.find(x=>x.p==='/v1/extended-discovery').params).toEqual({start:'2099-01-01T05:00:00.000Z',unit,count:'2',budget:'80000'});
+ page.on('dialog',d=>d.accept());await page.getByRole('button',{name:'Hold space'}).click();
+ await expect(page.locator('#bookings')).toContainText('held');
+ const hold=requests.find(x=>x.p==='/v1/extended-holds');
+ expect(hold.body).toEqual({spotId:'s1',start:'2099-01-01T05:00:00.000Z',unit,count:2});
+ expect(hold.headers['idempotency-key']).toMatch(/^[a-f0-9-]{36}$/);
+ await page.getByRole('button',{name:'Confirm hold'}).click();
+ await expect(page.locator('#bookings')).toContainText('upcoming');
+ await expect(page.getByRole('button',{name:'Extend one hour'})).toHaveCount(0);
+ expect(requests.every(x=>x.headers.authorization==='Bearer test-driver')).toBeTruthy();
+ await page.locator('#clear').click();await expect(page.locator('#workspace')).toBeHidden();
+});
