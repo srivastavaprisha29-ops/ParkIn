@@ -13,8 +13,8 @@ for(const unit of ['day','month'])test('extended driver reservation: '+unit,asyn
  });
  await page.goto(base+'/driver');await page.locator('#auth').fill('test-driver');await page.locator('#connect').click();
  await expect(page.locator('#workspace')).toBeVisible();
- await page.locator('#start').fill('2099-01-01T10:30');await page.locator('#unit').selectOption(unit);
- await expect(page.locator('#hourField')).toBeHidden();await expect(page.locator('#extendedCount')).toHaveAttribute('max',unit==='month'?'3':'30');
+ await expect(page.locator('#extendedAccessNotice')).toBeHidden();await page.locator('#start').fill('2099-01-01T10:30');await page.locator('#unit').selectOption(unit);
+ await expect(page.locator('#extendedAccessNotice')).toBeVisible();await expect(page.locator('#extendedAccessNotice')).toContainText('Re-entry is not supported');await expect(page.locator('#hourField')).toBeHidden();await expect(page.locator('#extendedCount')).toHaveAttribute('max',unit==='month'?'3':'30');
  await page.locator('#extendedCount').fill('2');await page.locator('#budget').fill('800');
  await page.getByRole('button',{name:'Search available parking'}).click();
  await expect(page.locator('#results')).toContainText('Extended bay');
