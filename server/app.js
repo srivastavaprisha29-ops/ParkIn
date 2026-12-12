@@ -286,5 +286,9 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     const {rows}=await pool.query('SELECT * FROM public.search_extended($1,$2,$3,$4,$5,$6)',[start,unit,count,query??null,vehicle??null,budget??null]);
     return reply.header('Cache-Control','no-store').send({spots:rows,availability:'snapshot',reservationRequired:true});
   });
+  app.post('/v1/operator/bookings/:id/visits/:visitId/exit',{preHandler:auth,schema:{params:object({id:uuid,visitId:uuid})}},async req=>{
+    const {rows}=await pool.query('SELECT public.extended_visit_exit($1,$2,$3) AS event',[req.params.id,req.actor,req.params.visitId]);
+    return {event:rows[0].event};
+  });
   return app;
 }
