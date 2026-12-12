@@ -51,5 +51,6 @@ services:
       - ./db/036_extended_price_bounds.sql:/docker-entrypoint-initdb.d/036_extended_price_bounds.sql:ro
       - ./db/037_multiday_schedule.sql:/docker-entrypoint-initdb.d/037_multiday_schedule.sql:ro
       - ./db/039_extended_visit_ledger.sql:/docker-entrypoint-initdb.d/039_extended_visit_ledger.sql:ro
+      - ./db/040_extended_visit_operations.sql:/docker-entrypoint-initdb.d/040_extended_visit_operations.sql:ro
 volumes:
   parkin_postgres_data:
