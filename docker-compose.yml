@@ -55,5 +55,6 @@ services:
       - ./db/041_renewable_extended_passes.sql:/docker-entrypoint-initdb.d/041_renewable_extended_passes.sql:ro
       - ./db/042_visit_history.sql:/docker-entrypoint-initdb.d/042_visit_history.sql:ro
       - ./db/043_extended_occupancy.sql:/docker-entrypoint-initdb.d/043_extended_occupancy.sql:ro
+      - ./db/044_platform_visit_analytics.sql:/docker-entrypoint-initdb.d/044_platform_visit_analytics.sql:ro
 volumes:
   parkin_postgres_data:
