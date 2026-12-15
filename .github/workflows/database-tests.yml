@@ -65,6 +65,7 @@ jobs:
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/041_renewable_extended_passes.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/042_visit_history.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/043_extended_occupancy.sql
+      - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/044_platform_visit_analytics.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_inventory.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_extended_price_bounds.sql
       - run: psql -h localhost -U postgres -d parkin -v ON_ERROR_STOP=1 -f db/test_multiday_schedule.sql
