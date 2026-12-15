@@ -290,5 +290,10 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
     const {rows}=await pool.query('SELECT public.extended_visit_exit($1,$2,$3) AS event',[req.params.id,req.actor,req.params.visitId]);
     return {event:rows[0].event};
   });
+  app.get('/v1/operator/open-visits',{preHandler:auth},async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const {rows}=await pool.query('SELECT public.operator_open_visits($1) AS visits',[req.actor]);
+    return {visits:rows[0].visits};
+  });
   return app;
 }
