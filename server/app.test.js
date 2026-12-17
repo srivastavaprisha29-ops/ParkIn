@@ -651,3 +651,37 @@ test('payment reconciliation is server priced, privileged and replay safe',async
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM payment_events WHERE event_id=$1',[event])).rows[0].n,1);
  await assert.rejects(apiPool.query('SELECT * FROM payment_events'),{code:'42501'});
 });
+
+test('extended QR lifecycle isolates actors and supports repeated visits',async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),apiPool=new pg.Pool({connectionString:process.env.API_DATABASE_URL});
+ const app=buildApp({pool:apiPool,verifyToken:async x=>x});t.after(async()=>{await app.close();await apiPool.end();await pool.end();});
+ const owner=randomUUID(),other=randomUUID(),driver=randomUUID();
+ await pool.query("INSERT INTO account_roles(actor_id,role) VALUES($1,'owner'),($2,'owner')",[owner,other]);
+ const s=(await pool.query("INSERT INTO parking_spots(owner_id,name,area,vehicle,hourly_rate_paise,moderation_status) VALUES($1,'Repeat access fixture','Demo','Car',5000,'approved') RETURNING id",[owner])).rows[0];
+ const start=new Date(Date.now()-3600000),end=new Date(+start+86400000);
+ const b=(await pool.query("INSERT INTO bookings(spot_id,driver_id,starts_at,ends_at,total_paise,duration_unit,duration_count,extended_rate_snapshot) VALUES($1,$2,$3,$4,10000,'day',1,10000) RETURNING id",[s.id,driver,start,end])).rows[0];
+ const call=(actor,url,payload,method='POST')=>app.inject({method,url,headers:headers(actor),...(payload===undefined?{}:{payload})});
+ const base='/v1/bookings/'+b.id,op='/v1/operator/bookings/'+b.id;
+ const pass=await call(driver,base+'/pass');assert.equal(pass.statusCode,200,pass.body);
+ const token=pass.json().token,redeem='/v1/operator/pass/redeem';
+ assert.equal((await call(other,redeem,{token})).statusCode,409);
+ const race=await Promise.all([call(owner,redeem,{token}),call(owner,redeem,{token})]);
+ assert.deepEqual(race.map(x=>x.statusCode).sort(),[200,409]);
+ const v=race.find(x=>x.statusCode===200).json().event.id;
+ assert.equal((await call(driver,base+'/pass')).statusCode,409);
+ const open=actor=>call(actor,'/v1/operator/open-visits',undefined,'GET');
+ assert.ok((await open(owner)).json().visits.some(x=>x.visit_id===v));
+ assert.ok(!(await open(other)).json().visits.some(x=>x.visit_id===v));
+ const exit=op+'/visits/'+v+'/exit';
+ assert.equal((await call(other,exit,{})).statusCode,409);
+ assert.equal((await call(owner,exit,{})).statusCode,200);
+ assert.equal((await call(owner,exit,{})).statusCode,200);
+ const second=await call(driver,base+'/pass');assert.equal(second.statusCode,200,second.body);
+ const next=await call(owner,redeem,{token:second.json().token});assert.equal(next.statusCode,200,next.body);
+ assert.notEqual(next.json().event.id,v);
+ assert.equal((await call(owner,exit,{})).statusCode,200);
+ assert.ok((await open(owner)).json().visits.some(x=>x.visit_id===next.json().event.id));
+ const history=await call(driver,'/v1/visits',undefined,'GET');assert.equal(history.statusCode,200,history.body);
+ assert.equal(history.json().visits.filter(x=>x.booking_id===b.id).length,2);
+ assert.ok(!(await call(other,'/v1/visits',undefined,'GET')).json().visits.some(x=>x.booking_id===b.id));
+});
