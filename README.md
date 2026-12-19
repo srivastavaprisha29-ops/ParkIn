@@ -1,10 +1,20 @@
 # ParkIn
 
-ParkIn is a parking discovery and listing prototype for Bengaluru. The runnable version in this branch includes fictional sample listings, search filters, and a form that saves listings in your browser.
+Parking discovery and reservation marketplace under development. The repository contains a fictional-data static prototype and a separate Fastify/PostgreSQL application with authenticated development consoles.
 
-## Run the prototype
+## Current implementation
 
-From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). See [the prototype guide](PROTOTYPE.md) for a walkthrough.
+- Hourly, daily and monthly reservations with transactional overlap prevention, holds and idempotent operations.
+- QR passes, repeated extended visits, operator checkout and driver history.
+- Owner inventory, facility schedules, moderation, support and admin analytics.
+- Geographic discovery and partial preference ranking.
+- Synthetic ML experiments and payment reconciliation foundations.
+
+The application is not a verified production marketplace. Hosted identity, live payments, real facility onboarding and real-data ML validation remain outstanding. See [release acceptance register](RELEASE-ACCEPTANCE.md).
+
+## Run the static prototype
+
+From the repository root, run `python3 -m http.server 8000` and open [localhost:8000](http://localhost:8000). See [the prototype guide](PROTOTYPE.md). This demo is not connected to the transactional backend.
 
 ## Original project concept
 
