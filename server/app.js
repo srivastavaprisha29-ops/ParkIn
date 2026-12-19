@@ -1,3 +1,4 @@
+import {createLimiter} from './rate-limit.js';
 import {readFile as readMapAsset} from 'node:fs/promises';
 import {mapViewScript} from './map-view.js';
 import {accountView,accountViewScript} from './account-view.js';
@@ -24,8 +25,16 @@ export function tokenVerifier({issuer,audience,jwksUrl}) {
     return payload.sub;
   };
 }
-export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
+export function buildApp({pool,verifyToken,forecastProvider=demoForecast,rateLimits={}}) {
   const app=Fastify({logger:false,bodyLimit:16384,ajv:{customOptions:{removeAdditional:false}}});
+  const ipLimit=createLimiter({limit:600,...rateLimits.ip});
+  const actorLimit=createLimiter({limit:180,...rateLimits.actor});
+  const rejectLimit=(reply,result)=>reply.header('Retry-After',String(result.retryAfter)).header('Cache-Control','no-store').code(429).send({error:'rate_limited'});
+  app.addHook('onRequest',async(req,reply)=>{
+    if(!req.url.startsWith('/v1/'))return;
+    const result=ipLimit(req.ip);
+    if(!result.allowed)return rejectLimit(reply,result);
+  });
   async function auth(req,reply) {
     try {
       const match=/^Bearer ([^ ]+)$/.exec(req.headers.authorization || '');
@@ -34,6 +43,8 @@ export function buildApp({pool,verifyToken,forecastProvider=demoForecast}) {
       if (typeof actor !== 'string' || !new RegExp(uuid.pattern).test(actor)) throw new Error('Invalid subject');
       req.actor=actor;
     } catch { return reply.code(401).send({error:'unauthorized'}); }
+    const result=actorLimit(req.actor.toLowerCase());
+    if(!result.allowed)return rejectLimit(reply,result);
     const {rows}=await pool.query('SELECT public.account_access($1) AS access',[req.actor]);
     const access=rows[0].access;
     if(access.suspended)return reply.code(403).send({error:'account_suspended'});
