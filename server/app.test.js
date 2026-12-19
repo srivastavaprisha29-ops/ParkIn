@@ -667,7 +667,7 @@ test('extended QR lifecycle isolates actors and supports repeated visits',async 
  assert.equal((await call(other,redeem,{token})).statusCode,409);
  const race=await Promise.all([call(owner,redeem,{token}),call(owner,redeem,{token})]);
  assert.deepEqual(race.map(x=>x.statusCode).sort(),[200,409]);
- const v=race.find(x=>x.statusCode===200).json().event.id;
+ const v=race.find(x=>x.statusCode===200).json().id;
  assert.equal((await call(driver,base+'/pass')).statusCode,409);
  const open=actor=>call(actor,'/v1/operator/open-visits',undefined,'GET');
  assert.ok((await open(owner)).json().visits.some(x=>x.visit_id===v));
@@ -678,9 +678,9 @@ test('extended QR lifecycle isolates actors and supports repeated visits',async 
  assert.equal((await call(owner,exit,{})).statusCode,200);
  const second=await call(driver,base+'/pass');assert.equal(second.statusCode,200,second.body);
  const next=await call(owner,redeem,{token:second.json().token});assert.equal(next.statusCode,200,next.body);
- assert.notEqual(next.json().event.id,v);
+ assert.notEqual(next.json().id,v);
  assert.equal((await call(owner,exit,{})).statusCode,200);
- assert.ok((await open(owner)).json().visits.some(x=>x.visit_id===next.json().event.id));
+ assert.ok((await open(owner)).json().visits.some(x=>x.visit_id===next.json().id));
  const history=await call(driver,'/v1/visits',undefined,'GET');assert.equal(history.statusCode,200,history.body);
  assert.equal(history.json().visits.filter(x=>x.booking_id===b.id).length,2);
  assert.ok(!(await call(other,'/v1/visits',undefined,'GET')).json().visits.some(x=>x.booking_id===b.id));
