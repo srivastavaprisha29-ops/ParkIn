@@ -7,11 +7,11 @@
     "test": "node --test"
   },
   "dependencies": {
-    "fastify": "5.6.2",
+    "fastify": "5.12.10",
     "pg": "8.16.3",
     "jose": "6.1.2",
     "qrcode": "1.5.4",
-    "maplibre-gl": "5.6.2"
+    "maplibre-gl": "5.24.2"
   },
   "devDependencies": {
     "pngjs": "7.0.0",
