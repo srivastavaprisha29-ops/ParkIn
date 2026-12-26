@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve dependencies without lifecycle scripts
-        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Install exact locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit
       - name: Audit resolved dependency tree
         run: |
           status=0
