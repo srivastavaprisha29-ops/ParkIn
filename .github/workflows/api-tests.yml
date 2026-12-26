@@ -71,3 +71,16 @@ jobs:
       - run: npm test --prefix server
         env:
           API_DATABASE_URL: postgresql://parkin_ci:ci-only@localhost:5432/parkin
+      - name: Install browser test dependencies
+        run: npm install
+      - name: Set up Chromium
+        run: |
+          if command -v google-chrome >/dev/null; then
+            echo "PARKIN_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Verify browser-to-database booking lifecycle
+        run: npx playwright test --config=playwright.integration.config.cjs
+        env:
+          API_DATABASE_URL: postgresql://parkin_ci:ci-only@localhost:5432/parkin
